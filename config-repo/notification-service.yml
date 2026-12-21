@@ -1,0 +1,13 @@
+spring:
+  cloud:
+    function:
+      definition: orderStatus
+    stream:
+      bindings:
+        orderStatus-in-0:
+          destination: order.status
+          group: notification-service
+
+notification:
+  sender: "shop@example.com"
+  # notification.mail.api-key comes from Vault: secret/notification-service
