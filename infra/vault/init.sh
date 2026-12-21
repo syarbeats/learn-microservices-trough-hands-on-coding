@@ -1,0 +1,28 @@
+#!/bin/sh
+# Writes the demo secrets into Vault's KV v2 engine (mounted at secret/).
+# The Config Server's Vault backend serves:
+#   secret/application        -> to every service
+#   secret/<application-name> -> to that service only
+set -e
+
+vault kv put secret/application \
+  spring.rabbitmq.username="$RABBITMQ_USER" \
+  spring.rabbitmq.password="$RABBITMQ_PASSWORD" \
+  demo.shared-secret="shared-secret-from-vault-42"
+
+vault kv put secret/product-service \
+  spring.datasource.username="product_user" \
+  spring.datasource.password="$PRODUCT_DB_PASSWORD"
+
+vault kv put secret/inventory-service \
+  spring.datasource.username="inventory_user" \
+  spring.datasource.password="$INVENTORY_DB_PASSWORD"
+
+vault kv put secret/order-service \
+  spring.datasource.username="order_user" \
+  spring.datasource.password="$ORDER_DB_PASSWORD"
+
+vault kv put secret/notification-service \
+  notification.mail.api-key="$MAIL_API_KEY"
+
+echo "Vault secrets written."
