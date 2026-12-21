@@ -1,0 +1,17 @@
+# Test profile: no Config Server, Vault or Eureka. The real files from config-repo/ are imported
+# directly, so the tests also catch mistakes in that configuration.
+spring:
+  config:
+    import:
+      - file:../config-repo/application.yml
+      - file:../config-repo/order-service.yml
+  cloud:
+    config:
+      enabled: false
+eureka:
+  client:
+    enabled: false
+management:
+  health:
+    rabbit:
+      enabled: false
