@@ -1,0 +1,20 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    config:
+      # Vault token forwarded by the Config Server to Vault (header X-Config-Token).
+      token: ${VAULT_TOKEN:root}
+      fail-fast: true
+
+---
+# Not active under the "test" profile: automated tests run without Config Server and Vault.
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+    # Fetch the rest of the configuration (routes, Eureka URL, ...) from the Config Server.
+    import: configserver:${CONFIG_SERVER_URL:http://localhost:8888}
