@@ -1,0 +1,263 @@
+# Spring Boot Microservices Example
+
+A small online shop split into microservices, showing the usual Spring Cloud building blocks working together:
+
+| Concern | What this project uses | Where |
+|---|---|---|
+| API Gateway | **Spring Cloud Gateway** (reactive, `spring-cloud-starter-gateway-server-webflux`) | `api-gateway/`, routes in `config-repo/api-gateway.yml` |
+| Config Server | **Spring Cloud Config Server**, composite backend | `config-server/` |
+| Secret store | **HashiCorp Vault** (KV v2), served *through* the Config Server | `infra/vault/init.sh` |
+| Service registry & discovery | **Netflix Eureka** | `discovery-server/` |
+| Load balancing | **Spring Cloud LoadBalancer** (client side, round-robin) | `lb://` routes in the gateway, `@LoadBalanced RestClient` in order-service |
+| Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status` exchanges |
+| Domain services | product, inventory, order, notification | one Postgres database per service |
+
+Versions: **Java 21, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Maven Central as of December 2026).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client([Client]) --> gw[API Gateway :8080]
+
+    subgraph platform[Platform]
+        cfg[Config Server :8888]
+        eur[Eureka :8761]
+        vault[(Vault :8200)]
+        repo[[config-repo/*.yml]]
+    end
+
+    gw -- lb:// --> prod1[product-service #1]
+    gw -- lb:// --> prod2[product-service #2]
+    gw -- lb:// --> inv[inventory-service :8083]
+    gw -- lb:// --> ord[order-service :8082]
+    gw -- lb:// --> notif[notification-service :8084]
+
+    ord -- "REST, @LoadBalanced" --> prod1
+    ord -- "REST, @LoadBalanced" --> prod2
+
+    ord -- order.placed --> mq{{RabbitMQ}}
+    mq -- order.placed --> inv
+    inv -- stock.result --> mq
+    mq -- stock.result --> ord
+    ord -- order.status --> mq
+    mq -- order.status --> notif
+
+    cfg --- vault
+    cfg --- repo
+```
+
+Every service starts by asking the **Config Server** for its configuration. The Config Server merges two sources:
+
+1. **Vault** (`secret/application` for everyone, `secret/<service-name>` per service) for DB passwords, broker credentials and API keys.
+2. **`config-repo/`** files (`application.yml` for everyone, `<service-name>.yml` per service) for everything else.
+
+Services then register in **Eureka** and find each other by name (`product-service`, `order-service`, ...), never by host and port.
+
+### The order flow (choreography saga)
+
+1. `POST /api/orders` reaches **order-service** through the gateway.
+2. order-service looks up each product's name and price in **product-service** with a load-balanced `RestClient` (`http://product-service/...`), saves the order as `PENDING` and publishes **`order.placed`**. It answers `202 Accepted`.
+3. **inventory-service** consumes `order.placed`, reserves all lines or none, and publishes **`stock.result`**.
+4. order-service consumes `stock.result`, marks the order `CONFIRMED` or `REJECTED`, and publishes **`order.status`**.
+5. **notification-service** consumes `order.status` and "sends" an e-mail (logs it, and keeps the last 50 at `GET /api/notifications`).
+
+## Services and ports
+
+| Service | Port | Notes |
+|---|---|---|
+| api-gateway | 8080 | the only port clients need |
+| config-server | 8888 | `GET /{service}/default` with header `X-Config-Token: root` |
+| discovery-server (Eureka) | 8761 | dashboard at http://localhost:8761 |
+| product-service | 8081 (+ 8091 for a 2nd instance) | `/products`, `/products/{id}`, `/products/config-info` |
+| order-service | 8082 | `/orders`, `/orders/{id}` |
+| inventory-service | 8083 | `/inventory`, `/inventory/{productId}` (`PUT ?quantity=`) |
+| notification-service | 8084 | `/notifications` |
+| Vault | 8200 | UI at http://localhost:8200, token `root` |
+| RabbitMQ | 5672 / 15672 | UI at http://localhost:15672, `shop` / `rabbit-pw-change-me` |
+| PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb` |
+
+## Running it
+
+Prerequisites: **JDK 21+**, **Docker Desktop** (also used by the tests), and Maven 3.9+ (or IntelliJ's bundled Maven).
+
+> The Maven wrapper (`mvnw` / `mvnw.cmd`) downloads Maven 3.9.11 on first use. If `.mvn/wrapper/` is missing, recreate it with `mvn -N wrapper:wrapper -Dmaven=3.9.11`, or use `mvn` directly.
+
+### Option A: infrastructure in Docker, services on your machine (best for development)
+
+```powershell
+# 1. Infrastructure: Vault (+ secrets), Postgres, RabbitMQ
+docker compose up -d
+
+# 2. Build all services
+.\mvnw.cmd package -DskipTests          # macOS/Linux: ./mvnw package -DskipTests
+
+# 3. Start the platform first, each in its own terminal, from this folder
+java -jar config-server\target\config-server.jar
+java -jar discovery-server\target\discovery-server.jar
+
+# 4. Then the rest (any order)
+java -jar api-gateway\target\api-gateway.jar
+java -jar product-service\target\product-service.jar
+java -jar product-service\target\product-service.jar --server.port=8091   # 2nd instance
+java -jar inventory-service\target\inventory-service.jar
+java -jar order-service\target\order-service.jar
+java -jar notification-service\target\notification-service.jar
+```
+
+You can also run each `*Application` class from IntelliJ. Start config-server with the project root as working directory so it finds `config-repo/`.
+
+### Option B: everything in Docker
+
+```powershell
+.\mvnw.cmd package -DskipTests
+docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
+```
+
+This starts two product-service replicas. Only ports 8080, 8761 and 8888 (plus the infrastructure UIs) are published. Don't run Option A at the same time, because the ports clash.
+
+Stop with `docker compose -f docker-compose.yml -f docker-compose.apps.yml down` (add `-v` to wipe the databases).
+
+## Try it
+
+Give it ~30 seconds after start-up so every service has registered in Eureka. On Windows PowerShell use `curl.exe` (plain `curl` is an alias for `Invoke-WebRequest`); for the JSON bodies, Git Bash or WSL is easier.
+
+```bash
+# Catalog through the gateway
+curl http://localhost:8080/api/products
+
+# Load balancing: run this a few times and watch X-Served-By alternate between instances
+curl -i http://localhost:8080/api/products/1
+
+# Config + secrets: greeting from config-repo, DB user and a shared secret from Vault
+curl http://localhost:8080/api/products/config-info
+
+# Place an order (confirmed)
+curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" \
+     -d '{"customerEmail":"ana@example.com","items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
+
+# Place an order that fails: product 4 only has 2 units in stock
+curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" \
+     -d '{"customerEmail":"bo@example.com","items":[{"productId":4,"quantity":5}]}'
+
+# A moment later: statuses, stock, notifications
+curl http://localhost:8080/api/orders
+curl http://localhost:8080/api/inventory
+curl http://localhost:8080/api/notifications
+```
+
+**Change config without restarting:** edit `demo.greeting` in `config-repo/application.yml`, then
+`curl -X POST http://localhost:8081/actuator/refresh` and call `/api/products/config-info` again
+(`ConfigInfoController` is `@RefreshScope`). In Option B the config files are baked into the image, so rebuild it instead.
+
+**See the secrets:** open the Vault UI (token `root`), Secrets, `secret/`. Or ask the Config Server directly:
+`curl -H "X-Config-Token: root" http://localhost:8888/order-service/default`.
+
+**Watch messages:** RabbitMQ UI, Exchanges and Queues (`order.placed.inventory-service`, `stock.result.order-service`, `order.status.notification-service`).
+
+**Kill an instance:** stop one product-service. Eureka drops it within about 10 seconds and the load balancer stops sending it traffic. The gateway also retries failed GETs.
+
+## Tests
+
+```powershell
+mvn verify            # all 33 tests; Docker Desktop must be running (Testcontainers)
+mvn test -pl order-service      # one service
+```
+
+| Service | Unit tests | Integration tests |
+|---|---|---|
+| product-service | | full app + real Postgres (Testcontainers): seed data, 404, validation, `X-Served-By`, config/secret wiring |
+| inventory-service | `StockService`: all-or-nothing reservation | `order.placed` in, `stock.result` out, stock decremented in Postgres |
+| order-service | `CustomerOrder` totals and status, `OrderService` saga steps, `ProductClient` HTTP contract | REST in, `order.placed` out, `stock.result` in, `order.status` out, CONFIRMED / REJECTED in Postgres |
+| notification-service | | `order.status` in, mail visible at `/notifications` |
+| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404 |
+| config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
+| discovery-server | | starts and reports healthy |
+
+How the tests stay independent of the platform:
+
+- They run under the Spring profile **`test`**. The `configserver:` import in each service's `application.yml` is switched off for that profile, and `src/test/resources/application-test.yml` imports the real `config-repo/` files directly and turns Eureka off. Secrets that would come from Vault are given dummy values there.
+- **Postgres** is a throwaway container per test class (`@ServiceConnection` with Testcontainers 2).
+- **RabbitMQ** is replaced by the Spring Cloud Stream **test binder** (`@EnableTestBinder`), so messages go through the real bindings and JSON conversion without a broker.
+- The gateway test swaps Eureka for the **simple discovery client** pointing at an in-process fake service.
+
+### End-to-end smoke test
+
+`scripts/smoke-test.sh` drives the running stack through the gateway: catalog, config and Vault secret, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
+EXPECT_INSTANCES=2 bash scripts/smoke-test.sh
+```
+
+## CI/CD
+
+The pipeline is a GitHub Actions workflow in **`.github/workflows/ci.yml`**.
+
+| Stage | Runs on | What it does |
+|---|---|---|
+| **build** | every push and PR | `mvn verify`: all unit and integration tests. Uploads test reports and the jars. |
+| **smoke-test** | after build | Starts the whole stack with Docker Compose (two product-service replicas) and runs `scripts/smoke-test.sh`. Dumps all logs on failure. |
+| **publish** | pushes to `main` and `v*` tags | Builds one image per service and pushes it to GitHub Container Registry as `ghcr.io/<owner>/shop-<service>`, tagged `sha-<commit>`, plus `latest` on main and `1.2.3` for tag `v1.2.3`. Uses the built-in `GITHUB_TOKEN`, so no setup is needed. |
+| **deploy** | `main`, only when `DEPLOY_HOST` is set | Copies the compose files to a Docker host over SSH, pulls the new images with `docker-compose.deploy.yml`, restarts, then runs the smoke test against that host. |
+
+To switch on **deploy**, in the GitHub repository go to Settings, then Secrets and variables, then Actions, and add:
+
+- Variable `DEPLOY_HOST` (the server's hostname or IP). Optional: `DEPLOY_USER` (default `deploy`) and `DEPLOY_DIR` (default `shop`).
+- Secret `DEPLOY_SSH_KEY`: a private key whose public half is in that user's `authorized_keys`. The server needs Docker with the compose plugin, and `docker login ghcr.io` if the images are private.
+- Optional: add required reviewers to the `production` environment (Settings, then Environments) for a manual approval before each deployment.
+
+The deploy job targets the simplest useful setup, a single Docker host. For Kubernetes, keep build/smoke-test/publish and replace the deploy job with `kubectl apply` or Helm, and you would normally drop Eureka in favour of Kubernetes Services.
+
+## Choices and assumptions
+
+The main design decisions, and the alternatives:
+
+- **Eureka** for discovery rather than Consul or Kubernetes services. It is the classic Spring Cloud option and needs no extra infrastructure. On Kubernetes you would normally drop Eureka and the client-side load balancer and use K8s Services instead.
+- **Vault behind the Config Server** (composite backend) instead of each service talking to Vault with `spring-cloud-starter-vault-config`. Services need only one dependency and one URL, and secrets are still never written in files. Each service sends a Vault token (`spring.cloud.config.token`, env `VAULT_TOKEN`) which the Config Server forwards to Vault. The direct-to-Vault approach is the better choice if you need dynamic database credentials or per-service policies.
+- **Vault in dev mode** (in-memory, root token `root`). Restarting the Vault container wipes the secrets: run `docker compose up vault-init` to write them again. [OpenBao](https://openbao.org) is a drop-in open-source fork if Vault's BSL licence is a concern.
+- **RabbitMQ** rather than Kafka: lighter to run locally and a natural fit for commands/events between a few services. The code uses **Spring Cloud Stream**, so switching to Kafka is a dependency change (`spring-cloud-stream-binder-kafka`) plus broker settings, not a code change.
+- **Native (file) config backend** pointing at `config-repo/`. In real use, set `type: git` with a `uri` so config is versioned and reviewed separately.
+- **PostgreSQL, one database per service**, schema created by Hibernate `ddl-auto: update`. Use Flyway or Liquibase for real schemas.
+- **Each service owns its copy of the event records** (no shared "common" library), so services can be released independently.
+- **Demo credentials** are defaults in `docker-compose.yml` (override them by copying `env.example` to `.env`). They only configure the containers and seed Vault; the services never read them directly.
+
+### Simplifications you'd fix in production
+
+- No authentication: add OAuth2/JWT at the gateway (`spring-boot-starter-oauth2-resource-server`) and in services.
+- No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost.
+- No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
+- No distributed tracing: add Micrometer Tracing + Zipkin/Tempo. The gateway already adds an `X-Correlation-Id` header.
+- Single Eureka and single Config Server: run two or more of each.
+
+## Troubleshooting
+
+- **Services fail with "Could not locate PropertySource"**: the Config Server isn't up yet, or Vault has no secrets (run `docker compose up vault-init`).
+- **Gateway returns 503**: the target service hasn't registered in Eureka yet. Wait ~30 seconds or check http://localhost:8761.
+- **Windows: calls between services time out** although each service works on its own port: with `prefer-ip-address: true` a service may register a virtual adapter IP (Hyper-V, WSL, VPN). Check the IPs in the Eureka dashboard. Fix it by adding, for example,
+  `spring.cloud.inetutils.preferred-networks: 192.168` to `config-repo/application.yml`, or by setting `eureka.instance.prefer-ip-address: false`.
+- **Postgres init script didn't run**: it runs only when the volume is created. `docker compose down -v` and start again.
+
+## Project layout
+
+```
+.
+├── pom.xml                    parent POM (Boot + Spring Cloud BOM)
+├── docker-compose.yml         Vault, vault-init, Postgres, RabbitMQ
+├── docker-compose.apps.yml    all Spring Boot services in Docker
+├── docker-compose.deploy.yml  servers: use images from the registry instead of building
+├── .github/workflows/ci.yml   CI/CD pipeline
+├── scripts/smoke-test.sh      end-to-end check through the gateway
+├── Dockerfile                 one image recipe for every module (--build-arg MODULE=...)
+├── env.example                optional overrides for the demo credentials (copy to .env)
+├── config-repo/               configuration served by the Config Server
+├── infra/vault/init.sh        writes secrets into Vault
+├── infra/postgres/            creates one database + user per service
+├── config-server/
+├── discovery-server/
+├── api-gateway/
+├── product-service/
+├── inventory-service/
+├── order-service/
+└── notification-service/
+```
