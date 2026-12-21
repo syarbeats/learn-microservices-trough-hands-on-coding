@@ -1,0 +1,22 @@
+# Overlay for servers: run the images published by CI instead of building locally.
+#   export IMAGE_REGISTRY=ghcr.io/<owner>  IMAGE_TAG=latest   # or sha-<commit>, or a release version
+#   docker compose -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.deploy.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.deploy.yml up -d --no-build
+# Private images need a "docker login ghcr.io" on the server first.
+# Before a real deployment, replace the demo passwords (see env.example) and Vault dev mode.
+
+services:
+  config-server:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-config-server:${IMAGE_TAG:-latest}
+  discovery-server:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-discovery-server:${IMAGE_TAG:-latest}
+  api-gateway:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-api-gateway:${IMAGE_TAG:-latest}
+  product-service:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-product-service:${IMAGE_TAG:-latest}
+  inventory-service:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-inventory-service:${IMAGE_TAG:-latest}
+  order-service:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-order-service:${IMAGE_TAG:-latest}
+  notification-service:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-notification-service:${IMAGE_TAG:-latest}

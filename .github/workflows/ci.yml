@@ -1,0 +1,168 @@
+# GitHub Actions pipeline for the microservices example.
+#
+# Stages
+#   1. build       mvn verify: unit tests + integration tests (Testcontainers, so Docker is used)
+#   2. smoke-test  whole stack in Docker Compose (2 product-service replicas) + scripts/smoke-test.sh
+#   3. publish     push one image per service to GitHub Container Registry (pushes to main and v* tags)
+#   4. deploy      optional: SSH to a Docker host and roll out the new images (main only, and only
+#                  when the DEPLOY_HOST variable is set; see README "CI/CD")
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '21'
+  MAVEN_ARGS: -B -ntp
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Build, unit and integration tests
+        run: mvn verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: '**/target/surefire-reports/'
+          if-no-files-found: ignore
+
+      - name: Upload service jars
+        uses: actions/upload-artifact@v7
+        with:
+          name: jars
+          path: '*/target/*.jar'
+          retention-days: 7
+
+  smoke-test:
+    name: End-to-end smoke test
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: jars
+
+      - name: Start the full stack
+        run: docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
+
+      - name: Run smoke test
+        run: EXPECT_INSTANCES=2 TIMEOUT=240 bash scripts/smoke-test.sh
+
+      - name: Service logs
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.apps.yml logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.apps.yml down -v
+
+  publish:
+    name: Publish ${{ matrix.module }} image
+    needs: smoke-test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        module:
+          - config-server
+          - discovery-server
+          - api-gateway
+          - product-service
+          - inventory-service
+          - order-service
+          - notification-service
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: jars
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shop-${MODULE}"
+          tags=(-t "$image:sha-${GITHUB_SHA::7}")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags+=(-t "$image:${GITHUB_REF_NAME#v}"); fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then tags+=(-t "$image:latest"); fi
+          docker build --build-arg MODULE="$MODULE" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            "${tags[@]}" .
+          docker push --all-tags "$image"
+
+  deploy:
+    name: Deploy to Docker host
+    needs: publish
+    # Set the repository variable DEPLOY_HOST (Settings > Secrets and variables > Actions > Variables)
+    # to switch this job on. Until then the pipeline stops after publishing images.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production   # add required reviewers on this environment for a manual approval gate
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'deploy' }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || 'shop' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy compose files
+        run: |
+          ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p $DEPLOY_DIR"
+          scp -i ~/.ssh/id_deploy -r docker-compose.yml docker-compose.apps.yml docker-compose.deploy.yml \
+              infra scripts "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/"
+
+      - name: Roll out
+        run: |
+          ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "cd $DEPLOY_DIR && \
+            export IMAGE_REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,} IMAGE_TAG=sha-${GITHUB_SHA::7} && \
+            docker compose -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.deploy.yml pull && \
+            docker compose -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.deploy.yml up -d --no-build"
+
+      - name: Smoke test the deployment
+        run: GATEWAY="http://$DEPLOY_HOST:8080" TIMEOUT=300 bash scripts/smoke-test.sh
