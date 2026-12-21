@@ -1,0 +1,40 @@
+# ------------------------------------------------------------------
+# Shared by every service that uses the Config Server.
+# Secrets are NOT here: they live in Vault (see infra/vault/init.sh)
+# under secret/application (shared) and secret/<service-name>.
+# ${...} placeholders are resolved by each client, so env vars like
+# EUREKA_URL / RABBITMQ_HOST let the same file work locally and in Docker.
+# ------------------------------------------------------------------
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    # Unique per instance, so two copies of a service show up separately in Eureka.
+    instance-id: ${spring.application.name}:${HOSTNAME:${COMPUTERNAME:local}}:${server.port}
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 10
+
+spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    # username / password come from Vault: secret/application
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh
+  endpoint:
+    health:
+      show-details: always
+
+demo:
+  greeting: "Hello from config-repo/application.yml"

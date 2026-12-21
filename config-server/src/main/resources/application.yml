@@ -1,0 +1,33 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  profiles:
+    # "composite" lets us stack several backends. Vault is listed first so secrets win over files.
+    active: composite
+  cloud:
+    config:
+      server:
+        # The repository health check would query Vault without a client token and report DOWN.
+        health:
+          enabled: false
+        composite:
+          - type: vault
+            scheme: http
+            host: ${VAULT_HOST:localhost}
+            port: ${VAULT_PORT:8200}
+            backend: secret        # KV engine mount path
+            kv-version: 2          # the dev-mode "secret/" mount is KV v2
+            default-key: application
+          - type: native
+            # Plain YAML files, one per service plus application.yml shared by all.
+            # Swap for "type: git" + uri to point at a real config repository.
+            search-locations: ${CONFIG_REPO:file:./config-repo,file:../config-repo}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
