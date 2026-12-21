@@ -1,0 +1,4 @@
+# Shell scripts are run inside Linux containers: keep LF line endings even on Windows checkouts.
+*.sh   text eol=lf
+mvnw   text eol=lf
+*.cmd  text eol=crlf
