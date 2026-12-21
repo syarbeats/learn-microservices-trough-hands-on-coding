@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/inventorydb
+    # username / password come from Vault: secret/inventory-service
+  cloud:
+    function:
+      definition: reserveStock
+    stream:
+      bindings:
+        # Function<OrderPlacedEvent, StockResultEvent>: in = order.placed, out = stock.result
+        reserveStock-in-0:
+          destination: order.placed
+          group: inventory-service     # durable queue, competing consumers across instances
+        reserveStock-out-0:
+          destination: stock.result
