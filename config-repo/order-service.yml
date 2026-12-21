@@ -1,0 +1,18 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/orderdb
+    # username / password come from Vault: secret/order-service
+  cloud:
+    function:
+      definition: stockResult
+    stream:
+      bindings:
+        # Published with StreamBridge
+        orderPlaced-out-0:
+          destination: order.placed
+        orderStatus-out-0:
+          destination: order.status
+        # Consumer<StockResultEvent>
+        stockResult-in-0:
+          destination: stock.result
+          group: order-service

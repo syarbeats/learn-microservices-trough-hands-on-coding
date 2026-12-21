@@ -1,0 +1,21 @@
+server:
+  port: ${PORT:8082}
+
+spring:
+  application:
+    name: order-service
+  cloud:
+    config:
+      # Vault token the Config Server uses to read this service's secrets.
+      token: ${VAULT_TOKEN:root}
+      fail-fast: true
+
+---
+# Not active under the "test" profile: automated tests run without Config Server and Vault.
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+    # Everything else (DB url, Eureka, RabbitMQ, bindings) comes from config-repo/order-service.yml,
+    # and secrets come from Vault, both served by the Config Server.
+    import: configserver:${CONFIG_SERVER_URL:http://localhost:8888}
