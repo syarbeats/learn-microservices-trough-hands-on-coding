@@ -89,3 +89,8 @@ services:
     <<: *service
     build: { context: ., args: { MODULE: notification-service } }
     image: shop/notification-service
+
+  user-service:
+    <<: *service
+    build: { context: ., args: { MODULE: user-service } }
+    image: shop/user-service

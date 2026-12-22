@@ -22,3 +22,5 @@ services:
     image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-order-service:${IMAGE_TAG:-latest}
   notification-service:
     image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-notification-service:${IMAGE_TAG:-latest}
+  user-service:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-user-service:${IMAGE_TAG:-latest}
