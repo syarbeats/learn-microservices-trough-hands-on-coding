@@ -10,6 +10,7 @@ A small online shop split into microservices, showing the usual Spring Cloud bui
 | Service registry & discovery | **Netflix Eureka** | `discovery-server/` |
 | Load balancing | **Spring Cloud LoadBalancer** (client side, round-robin) | `lb://` routes in the gateway, `@LoadBalanced RestClient` in order-service |
 | Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status` exchanges |
+| API docs | **springdoc-openapi** with **Swagger UI**, one page for all services | http://localhost:8080/swagger-ui.html |
 | Web UI | **React** with TypeScript, built with **Vite**, served by nginx in Docker | `frontend/` |
 | Domain services | product, inventory, order, notification | one Postgres database per service |
 
@@ -163,6 +164,19 @@ npm run lint
 npm run build    # type check and production build into dist/
 ```
 
+## API docs (Swagger UI)
+
+Open **http://localhost:8080/swagger-ui.html** and pick a service in the top right corner. "Try it out" sends the requests through the gateway, so they take the same path as those of any other client.
+
+| | Swagger UI | OpenAPI document |
+|---|---|---|
+| All services, through the gateway | http://localhost:8080/swagger-ui.html | `http://localhost:8080/api-docs/<service>` |
+| One service directly (Option A only) | `http://localhost:<port>/swagger-ui.html` | `http://localhost:<port>/v3/api-docs` |
+
+Each domain service generates its own document from its controllers with springdoc-openapi. The gateway only routes to those documents and lists them in its UI (both in `config-repo/api-gateway.yml`). When it fetches one, it adds the header `X-Api-Prefix: /api`, and the service's `OpenApiConfig` uses that as the server URL.
+
+For a new service, add the springdoc dependency and an `OpenApiConfig`, then a docs route and a `springdoc.swagger-ui.urls` entry in `config-repo/api-gateway.yml`.
+
 ## Try it with curl
 
 Give it ~30 seconds after start-up so every service has registered in Eureka. On Windows PowerShell use `curl.exe` (plain `curl` is an alias for `Invoke-WebRequest`); for the JSON bodies, Git Bash or WSL is easier.
@@ -205,7 +219,7 @@ curl http://localhost:8080/api/notifications
 ## Tests
 
 ```powershell
-mvn verify            # all 33 tests; Docker Desktop must be running (Testcontainers)
+mvn verify            # all 43 tests; Docker Desktop must be running (Testcontainers)
 mvn test -pl order-service      # one service
 ```
 
@@ -215,7 +229,7 @@ mvn test -pl order-service      # one service
 | inventory-service | `StockService`: all-or-nothing reservation | `order.placed` in, `stock.result` out, stock decremented in Postgres |
 | order-service | `CustomerOrder` totals and status, `OrderService` saga steps, `ProductClient` HTTP contract | REST in, `order.placed` out, `stock.result` in, `order.status` out, CONFIRMED / REJECTED in Postgres |
 | notification-service | | `order.status` in, mail visible at `/notifications` |
-| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404 |
+| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes |
 | config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
 | discovery-server | | starts and reports healthy |
 | frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock |
@@ -229,7 +243,7 @@ How the tests stay independent of the platform:
 
 ### End-to-end smoke test
 
-`scripts/smoke-test.sh` drives the running stack through the gateway: catalog, config and Vault secret, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
+`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
@@ -271,6 +285,7 @@ The main design decisions, and the alternatives:
 
 ### Simplifications you'd fix in production
 
+- Swagger UI is open to everyone: switch it off with `springdoc.swagger-ui.enabled: false` and `springdoc.api-docs.enabled: false`, or put it behind a login.
 - No authentication: add OAuth2/JWT at the gateway (`spring-boot-starter-oauth2-resource-server`) and in services.
 - No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost.
 - No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
