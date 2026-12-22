@@ -11,9 +11,6 @@ spring:
 eureka:
   client:
     enabled: false
-notification:
-  mail:
-    api-key: test-key-0000
 management:
   health:
     rabbit:

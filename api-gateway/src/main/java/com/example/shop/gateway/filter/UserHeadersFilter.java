@@ -9,7 +9,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import com.example.shop.gateway.model.Account;
-import com.example.shop.gateway.model.ShopUser;
+import com.example.shop.gateway.model.SignedInUser;
 
 /**
  * Tells the services who is calling. Headers with these names that come from outside are always
@@ -31,7 +31,7 @@ public class UserHeadersFilter implements GlobalFilter {
         return exchange.getPrincipal()
                 .ofType(Authentication.class)
                 .map(Authentication::getPrincipal)
-                .ofType(ShopUser.class)
+                .ofType(SignedInUser.class)
                 .map(user -> withUser(clean, user.getAccount()))
                 .defaultIfEmpty(clean)
                 .flatMap(chain::filter);

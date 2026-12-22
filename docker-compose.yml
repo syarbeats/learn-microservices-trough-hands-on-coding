@@ -39,7 +39,11 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit-pw-change-me}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-set}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-set}
-      MAIL_API_KEY: ${MAIL_API_KEY:-sk-demo-mail-1234-abcd}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - ./infra/vault/init.sh:/init.sh:ro
     entrypoint: ["sh", "/init.sh"]
@@ -95,6 +99,15 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+
+  # ---------------------------------------------------------------- test inbox
+  # Catches every e-mail the shop sends, unless MAIL_HOST is set in .env. Its inbox shows password
+  # reset links, so it is only published to this computer.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"     # SMTP
+      - "127.0.0.1:8025:8025"     # inbox: http://localhost:8025
 
 volumes:
   postgres-data:

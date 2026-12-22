@@ -30,7 +30,18 @@ vault kv put secret/user-service \
   spring.datasource.username="user_user" \
   spring.datasource.password="$USER_DB_PASSWORD"
 
-vault kv put secret/notification-service \
-  notification.mail.api-key="$MAIL_API_KEY"
+# Without MAIL_HOST nothing is written, and config-repo/notification-service.yml applies: Mailpit.
+# With it, the connection must be encrypted: from the start on port 465, with STARTTLS on others.
+vault kv metadata delete secret/notification-service >/dev/null
+if [ -n "$MAIL_HOST" ]; then
+  if [ "$MAIL_PORT" = 465 ]; then tls=mail.smtp.ssl.enable; else tls=mail.smtp.starttls.required; fi
+  vault kv put secret/notification-service \
+    spring.mail.host="$MAIL_HOST" \
+    spring.mail.port="$MAIL_PORT" \
+    spring.mail.username="$MAIL_USERNAME" \
+    spring.mail.password="$MAIL_PASSWORD" \
+    "spring.mail.properties[$tls]=true" \
+    notification.sender="${MAIL_FROM:-$MAIL_USERNAME}"
+fi
 
 echo "Vault secrets written."

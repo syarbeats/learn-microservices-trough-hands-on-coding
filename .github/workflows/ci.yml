@@ -191,4 +191,5 @@ jobs:
             docker compose -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.deploy.yml up -d --no-build"
 
       - name: Smoke test the deployment
-        run: GATEWAY="http://$DEPLOY_HOST:8080" FRONTEND="http://$DEPLOY_HOST:3000" TIMEOUT=300 bash scripts/smoke-test.sh
+        # MAILPIT= : the test inbox can't be reached from here, and a real server sends real e-mail
+        run: MAILPIT= GATEWAY="http://$DEPLOY_HOST:8080" FRONTEND="http://$DEPLOY_HOST:3000" TIMEOUT=300 bash scripts/smoke-test.sh

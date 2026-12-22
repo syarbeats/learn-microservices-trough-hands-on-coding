@@ -55,6 +55,19 @@ export type Me = Omit<User, 'createdAt'>
 
 export type UserDetails = Pick<User, 'email' | 'fullName' | 'role'>
 
+export interface Credentials {
+  email: string
+  password: string
+}
+
+export type SignUp = Credentials & Pick<User, 'fullName'>
+
+/** A new password, with the token from the emailed link that allows setting it. */
+export interface NewPassword {
+  token: string
+  password: string
+}
+
 export interface Message {
   to: string
   subject: string

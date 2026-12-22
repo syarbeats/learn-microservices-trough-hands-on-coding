@@ -129,7 +129,7 @@ wait_healthy() { # names...
 STEPS=5; if $FRONTEND; then STEPS=6; fi
 
 if $INFRA; then
-  echo "1/$STEPS Infrastructure (Vault, Postgres, RabbitMQ)"
+  echo "1/$STEPS Infrastructure (Vault, Postgres, RabbitMQ, Mailpit)"
   docker compose up -d
   wait_port Vault 8200; wait_port Postgres 5432; wait_port RabbitMQ 5672
 fi
@@ -168,6 +168,7 @@ cat <<MSG
   Gateway : http://localhost:8080/api/products
   API docs: http://localhost:8080/swagger-ui.html
   Eureka  : http://localhost:8761
+  Mail    : http://localhost:8025 (test inbox)
   Logs    : logs/<service>.log
   Stop    : scripts/run-all.sh --stop
 Give the gateway ~15 s to pick up all instances from Eureka before testing.

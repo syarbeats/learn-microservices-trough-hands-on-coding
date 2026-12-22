@@ -11,7 +11,7 @@
     </parent>
 
     <artifactId>notification-service</artifactId>
-    <description>Notification service (pure event consumer)</description>
+    <description>Notification service (event consumer that sends e-mail)</description>
 
     <dependencies>
         <dependency>
@@ -21,6 +21,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>

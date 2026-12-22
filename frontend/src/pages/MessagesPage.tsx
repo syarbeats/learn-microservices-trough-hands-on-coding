@@ -11,8 +11,7 @@ export function MessagesPage() {
       <div className="page-head">
         <h1>Messages</h1>
         <p className="lead">
-          The last 50 emails to customers. This is a demo, so they are recorded here instead of being
-          delivered.
+          The last 50 emails to customers. Links that give access to an account are hidden here.
         </p>
       </div>
       {messages.isPending && <p role="status">Loading messages…</p>}

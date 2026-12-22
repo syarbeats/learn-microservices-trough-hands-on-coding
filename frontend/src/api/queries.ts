@@ -29,6 +29,24 @@ export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
 }
 
+export const useLogIn = () => useSessionChange(api.logIn)
+/** Ends the sessions that were opened with the old password, which can include this one. */
+export const useResetPassword = () => useSessionChange(api.resetPassword)
+
+export const useSignUp = () => useMutation({ mutationFn: api.signUp })
+export const useVerifyEmail = () => useMutation({ mutationFn: api.verifyEmail })
+export const useResendVerification = () => useMutation({ mutationFn: api.resendVerification })
+export const useForgotPassword = () => useMutation({ mutationFn: api.forgotPassword })
+
+function useSessionChange<Variables>(mutationFn: MutationFunction<unknown, Variables>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    // What the API answers depends on who asks, so nothing cached before is still right.
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
+
 export function useSignOut() {
   return useMutation({
     mutationFn: api.signOut,

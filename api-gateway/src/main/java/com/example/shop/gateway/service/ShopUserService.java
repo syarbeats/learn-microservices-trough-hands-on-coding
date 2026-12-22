@@ -23,8 +23,11 @@ public class ShopUserService implements ReactiveOAuth2UserService<OidcUserReques
 
     private final OidcReactiveOAuth2UserService google = new OidcReactiveOAuth2UserService();
     private final WebClient userService;
+    private final PasswordSessionService passwordSessions;
 
-    public ShopUserService(ReactorLoadBalancerExchangeFilterFunction loadBalancer) {
+    public ShopUserService(ReactorLoadBalancerExchangeFilterFunction loadBalancer,
+                           PasswordSessionService passwordSessions) {
+        this.passwordSessions = passwordSessions;
         this.userService = WebClient.builder().baseUrl("http://user-service").filter(loadBalancer).build();
     }
 
@@ -45,7 +48,8 @@ public class ShopUserService implements ReactiveOAuth2UserService<OidcUserReques
                 .onErrorMap(e -> new OAuth2AuthenticationException(new OAuth2Error("account_unavailable"), e))
                 .filter(account -> "ACTIVE".equals(account.status()))
                 .switchIfEmpty(Mono.error(() -> refused("This account is deactivated")))
-                .map(account -> new ShopUser(user, account));
+                // user-service removes the password on the first Google sign-in, so whoever used it has to leave too.
+                .flatMap(account -> passwordSessions.endAll(account).thenReturn(new ShopUser(user, account)));
     }
 
     /** True for Gmail and Google Workspace. Other addresses may since belong to someone else. */

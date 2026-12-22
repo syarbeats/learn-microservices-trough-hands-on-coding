@@ -11,3 +11,7 @@ spring:
 eureka:
   client:
     enabled: false
+management:
+  health:
+    rabbit:
+      enabled: false

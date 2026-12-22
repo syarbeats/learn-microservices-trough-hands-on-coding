@@ -208,7 +208,7 @@ $steps = if ($frontend) { 6 } else { 5 }
 try {
     # ------------------------------------------------------------------ 1. infrastructure
     if (-not $NoInfra) {
-        Write-Host "1/$steps Infrastructure (Vault, Postgres, RabbitMQ)"
+        Write-Host "1/$steps Infrastructure (Vault, Postgres, RabbitMQ, Mailpit)"
         & docker compose up -d
         if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed. Is Docker Desktop running? Use -NoInfra if you run the infrastructure yourself.' }
         Wait-Port 'Vault' 8200; Wait-Port 'Postgres' 5432; Wait-Port 'RabbitMQ' 5672
@@ -253,6 +253,7 @@ if ($frontend) { Write-Host '  Shop    : http://localhost:5173' }
 Write-Host '  Gateway : http://localhost:8080/api/products'
 Write-Host '  API docs: http://localhost:8080/swagger-ui.html'
 Write-Host '  Eureka  : http://localhost:8761'
+Write-Host '  Mail    : http://localhost:8025 (test inbox)'
 Write-Host '  Logs    : logs\<service>.log'
 Write-Host '  Stop    : .\scripts\run-all.ps1 -Stop'
 Write-Host 'Give the gateway ~15 s to pick up all instances from Eureka before testing.'

@@ -1,13 +1,40 @@
 spring:
+  mail:
+    # Mailpit, the test inbox from docker-compose.yml: http://localhost:8025. When MAIL_HOST is set in
+    # .env, Vault (secret/notification-service) overrides these with a real mail server.
+    host: ${MAILPIT_HOST:localhost}
+    port: 1025
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
+      "[mail.smtp.ssl.checkserveridentity]": true
   cloud:
     function:
-      definition: orderStatus
+      definition: orderStatus;accountEmail
     stream:
       bindings:
         orderStatus-in-0:
           destination: order.status
           group: notification-service
+        accountEmail-in-0:
+          destination: account.email
+          group: notification-service
+          consumer:
+            max-attempts: 5                    # the mail server may be down for a moment
+            back-off-initial-interval: 2000
+      rabbit:
+        bindings:
+          accountEmail-in-0:
+            consumer:
+              auto-bind-dlq: true              # after that: account.email.notification-service.dlq
+              dlq-ttl: 86400000                # links are useless after a day
 
 notification:
-  sender: "shop@example.com"
-  # notification.mail.api-key comes from Vault: secret/notification-service
+  sender: "Deskside <shop@example.com>"        # MAIL_FROM in .env
+  shop-url: ${SHOP_URL:http://localhost:5173}
+
+management:
+  health:
+    mail:
+      enabled: false      # an unreachable mail server is no reason to restart this service

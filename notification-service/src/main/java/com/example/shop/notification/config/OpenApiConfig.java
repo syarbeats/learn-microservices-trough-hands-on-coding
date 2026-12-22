@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.info.Info;
 /** API docs: the UI is at /swagger-ui.html, the OpenAPI document at /v3/api-docs. */
 @Configuration
 @OpenAPIDefinition(info = @Info(title = "Notification Service", version = "1.0.0",
-        description = "E-mails sent to customers when an order is confirmed or rejected."))
+        description = "E-mails sent to customers about their orders and their account."))
 public class OpenApiConfig {
 
     /**

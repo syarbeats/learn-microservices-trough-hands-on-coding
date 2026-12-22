@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { saveCart } from '../cart/cart'
 import { renderApp } from '../test/renderApp'
-import { order, server } from '../test/server'
+import { order, server, users } from '../test/server'
 
 test('places an order, empties the cart and shows the order', async () => {
   let sent: unknown
@@ -42,13 +42,22 @@ test('warns when there is less stock than ordered', async () => {
   expect(await screen.findByText(/Only 2 left, so this order would be declined/)).toBeInTheDocument()
 })
 
-test('asks for sign-in before ordering', async () => {
+test('asks for login before ordering, and returns to the cart', async () => {
   server.use(http.get('/api/me', () => new HttpResponse(null, { status: 401 })))
   saveCart([{ productId: 4, quantity: 1 }])
   renderApp('/cart')
-  expect(await screen.findByRole('link', { name: 'Sign in with Google to order' })).toHaveAttribute(
-    'href',
-    '/oauth2/authorization/google',
-  )
+  const logIn = await screen.findByRole('link', { name: 'Log in to order' })
   expect(screen.queryByRole('button', { name: 'Place order' })).not.toBeInTheDocument()
+
+  await userEvent.click(logIn)
+  await userEvent.type(screen.getByLabelText('Email'), 'ana@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'secret-123')
+  server.use(
+    http.post('/api/login', () => {
+      server.use(http.get('/api/me', () => HttpResponse.json(users[1])))
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  expect(await screen.findByRole('button', { name: 'Place order' })).toBeEnabled()
 })

@@ -45,7 +45,7 @@ spring:
             - id: user-service
               uri: lb://user-service
               predicates:
-                - Path=/api/users/**
+                - Path=/api/users/**,/api/sign-up,/api/verify-email/**,/api/forgot-password
               filters:
                 - StripPrefix=1
             # OpenAPI documents of the services, shown together in the gateway's Swagger UI.

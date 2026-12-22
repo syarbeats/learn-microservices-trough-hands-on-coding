@@ -7,11 +7,16 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.shop.user.dto.GoogleSignIn;
+import com.example.shop.user.dto.PasswordReset;
+import com.example.shop.user.dto.PasswordSignIn;
+import com.example.shop.user.dto.SignUpRequest;
 import com.example.shop.user.dto.UserRequest;
+import com.example.shop.user.model.EmailPurpose;
 import com.example.shop.user.model.User;
 import com.example.shop.user.model.UserRole;
 import com.example.shop.user.model.UserStatus;
@@ -27,9 +32,13 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
+    private final EmailTokenService emailTokens;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository users) {
+    public UserService(UserRepository users, EmailTokenService emailTokens, PasswordEncoder passwordEncoder) {
         this.users = users;
+        this.emailTokens = emailTokens;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<User> findAll() {
@@ -47,13 +56,84 @@ public class UserService {
         return user;
     }
 
+    /**
+     * Opens a customer account and sends the link that verifies its email address. An existing account never gets a password this way, because we
+     * can't tell whether the visitor owns that email address.
+     */
+    @Transactional
+    public User signUp(SignUpRequest request) {
+        User user = new User(normalize(request.email()), request.fullName().strip(), UserRole.CUSTOMER);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        save(user, "There is already an account with this email. Log in instead.");
+        emailTokens.send(user, EmailPurpose.VERIFY_EMAIL);
+        log.info("User {} signed up", user.getId());
+        return user;
+    }
+
+    /** Sends another verification link. Says nothing when there is no account that needs one. */
+    @Transactional
+    public void resendVerification(String email) {
+        users.lockByEmail(normalize(email))
+                .filter(user -> isActive(user) && user.getPasswordHash() != null && !user.isEmailVerified())
+                .ifPresent(user -> emailTokens.send(user, EmailPurpose.VERIFY_EMAIL));
+    }
+
+    @Transactional
+    public void verifyEmail(String token) {
+        User user = redeem(token, EmailPurpose.VERIFY_EMAIL);
+        user.verifyEmail();
+        log.info("User {} verified their email address", user.getId());
+    }
+
+    /**
+     * Sends a link to choose a new password, or a first one: accounts that an admin created or that
+     * use Google have none. Says nothing when there is no active account with this email.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        users.lockByEmail(normalize(email))
+                .filter(UserService::isActive)
+                .ifPresent(user -> emailTokens.send(user, EmailPurpose.RESET_PASSWORD));
+    }
+
+    /** The link came by email, so using it also verifies the address. */
+    @Transactional
+    public User resetPassword(PasswordReset reset) {
+        User user = redeem(reset.token(), EmailPurpose.RESET_PASSWORD);
+        user.setPasswordHash(passwordEncoder.encode(reset.password()));
+        user.verifyEmail();
+        emailTokens.revokeAll(user);
+        log.info("User {} chose a new password", user.getId());
+        return user;
+    }
+
+    private User redeem(String token, EmailPurpose purpose) {
+        User user = users.lockById(emailTokens.findUserId(token, purpose)).orElseThrow();
+        emailTokens.redeem(token);
+        return user;
+    }
+
+    /**
+     * The account with this email and password. It can be deactivated or unverified, which is for the
+     * caller to check.
+     */
+    public Optional<User> findByPassword(PasswordSignIn signIn) {
+        return users.findByEmail(normalize(signIn.email().strip()))
+                .filter(user -> user.getPasswordHash() != null
+                        && passwordEncoder.matches(signIn.password(), user.getPasswordHash()));
+    }
+
     @Transactional
     public User update(Long id, UserRequest request) {
         User user = find(id);
         if (request.role() != UserRole.ADMIN) {
             requireAnotherAdmin(user);
         }
-        user.update(normalize(request.email()), request.fullName().strip(), request.role());
+        String email = normalize(request.email());
+        if (!email.equals(user.getEmail())) {
+            emailTokens.revokeAll(user);   // they were sent to the old address
+        }
+        user.update(email, request.fullName().strip(), request.role());
         return save(user);
     }
 
@@ -76,8 +156,8 @@ public class UserService {
 
     /**
      * The account of someone Google has just identified. The first sign-in links an account that
-     * has the same email, or creates a customer. After that only the Google id counts, because
-     * the email of a Google account can change.
+     * has the same email (and removes its password), or creates a customer. After that only the
+     * Google id counts, because the email of a Google account can change.
      */
     @Transactional
     public User signInWithGoogle(GoogleSignIn google) {
@@ -100,10 +180,14 @@ public class UserService {
 
     /** Leaves duplicates to the unique constraint: checking first would miss a simultaneous request. */
     private User save(User user) {
+        return save(user, "Another user already has the email " + user.getEmail());
+    }
+
+    private User save(User user, String duplicateMessage) {
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            throw new UserConflictException("Another user already has the email " + user.getEmail());
+            throw new UserConflictException(duplicateMessage);
         }
     }
 
@@ -112,6 +196,10 @@ public class UserService {
         if (admins.size() == 1 && admins.get(0).getId().equals(user.getId())) {
             throw new UserConflictException(user.getFullName() + " is the only active admin");
         }
+    }
+
+    private static boolean isActive(User user) {
+        return user.getStatus() == UserStatus.ACTIVE;
     }
 
     private static String normalize(String email) {

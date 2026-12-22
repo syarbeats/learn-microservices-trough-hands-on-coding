@@ -35,11 +35,15 @@ export function Layout() {
         </nav>
         {me && (
           <button type="button" className="link-button" onClick={() => signOut.mutate()}>
-            Sign out {me.fullName}
+            Log out {me.fullName}
           </button>
         )}
-        {/* A plain link, not a router Link: the browser has to leave the app to reach Google. */}
-        {me === null && <a href="/oauth2/authorization/google">Sign in with Google</a>}
+        {me === null && (
+          <>
+            <Link to="/login">Log in</Link>
+            <Link to="/sign-up">Sign up</Link>
+          </>
+        )}
         <Link to="/cart" className={`key ${styles.cart}`} aria-label={`Cart, ${count} items`}>
           Cart <span className={styles.count}>{count}</span>
         </Link>
