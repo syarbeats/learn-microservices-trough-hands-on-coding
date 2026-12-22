@@ -36,5 +36,9 @@ management:
     health:
       show-details: always
 
+# API docs (Swagger UI): every endpoint returns JSON.
+springdoc:
+  default-produces-media-type: application/json
+
 demo:
   greeting: "Hello from config-repo/application.yml"

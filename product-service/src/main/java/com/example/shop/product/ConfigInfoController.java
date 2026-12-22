@@ -2,6 +2,9 @@ package com.example.shop.product;
 
 import java.util.Map;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
  * the DB user name from Vault. Change the greeting in config-repo/application.yml,
  * then POST /actuator/refresh to see it change without a restart (thanks to @RefreshScope).
  */
+@Tag(name = "Configuration")
 @RestController
 @RefreshScope
 public class ConfigInfoController {
@@ -25,6 +29,7 @@ public class ConfigInfoController {
     @Value("${demo.shared-secret:not set}")
     private String sharedSecret;
 
+    @Operation(summary = "Show values read from config-repo and Vault (secrets are masked)")
     @GetMapping("/products/config-info")
     public Map<String, String> configInfo() {
         return Map.of(

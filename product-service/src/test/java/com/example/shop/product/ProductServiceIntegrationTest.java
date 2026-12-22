@@ -80,4 +80,20 @@ class ProductServiceIntegrationTest {
                 .andExpect(jsonPath("$['greeting (config-repo)']").value("Hello from config-repo/application.yml"))
                 .andExpect(jsonPath("$['shared secret (Vault, masked)']").value("****1234"));
     }
+
+    @Test
+    void servesApiDocsAndSwaggerUi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Product Service"))
+                .andExpect(jsonPath("$.servers[0].url").value("http://localhost"))
+                .andExpect(jsonPath("$.paths['/products/{id}'].get.summary").exists());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void apiDocsUseTheGatewayPrefixWhenForwarded() throws Exception {
+        mvc.perform(get("/v3/api-docs").header("X-Api-Prefix", "/api"))
+                .andExpect(jsonPath("$.servers[0].url").value("/api"));
+    }
 }
