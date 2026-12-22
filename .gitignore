@@ -1,7 +1,30 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build output and dependencies
 target/
+node_modules/
+dist/
+dist-ssr/
+coverage/
 *.log
+
+# Runtime output
+logs/
+*.pid
+
+# IDE and editor files
 .idea/
 *.iml
 .vscode/
+
+# Operating system and temporary files
 .DS_Store
-logs/
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+~$*

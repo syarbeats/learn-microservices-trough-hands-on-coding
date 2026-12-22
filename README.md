@@ -14,7 +14,7 @@ A small online shop split into microservices, showing the usual Spring Cloud bui
 | Web UI | **React** with TypeScript, built with **Vite**, served by nginx in Docker | `frontend/` |
 | Domain services | product, inventory, order, notification | one Postgres database per service |
 
-Versions: **Java 21, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Maven Central as of December 2026).
+Versions: **Java 17+, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Maven Central as of December 2026).
 
 ## Architecture
 
@@ -83,7 +83,7 @@ Services then register in **Eureka** and find each other by name (`product-servi
 
 ## Running it
 
-Prerequisites: **JDK 21+**, **Docker Desktop** (also used by the tests), Maven 3.9+ (or IntelliJ's bundled Maven), and **Node.js 22.22+** for the frontend.
+Prerequisites: **JDK 17+**, **Docker Desktop** (also used by the tests), Maven 3.9+ (or IntelliJ's bundled Maven), and **Node.js 22.22+** for the frontend.
 
 > The Maven wrapper (`mvnw` / `mvnw.cmd`) downloads Maven 3.9.11 on first use. If `.mvn/wrapper/` is missing, recreate it with `mvn -N wrapper:wrapper -Dmaven=3.9.11`, or use `mvn` directly.
 
