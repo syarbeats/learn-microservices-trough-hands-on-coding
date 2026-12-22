@@ -55,6 +55,13 @@ export type Me = Omit<User, 'createdAt'>
 
 export type UserDetails = Pick<User, 'email' | 'fullName' | 'role'>
 
+export interface Credentials {
+  email: string
+  password: string
+}
+
+export type SignUp = Credentials & Pick<User, 'fullName'>
+
 export interface Message {
   to: string
   subject: string

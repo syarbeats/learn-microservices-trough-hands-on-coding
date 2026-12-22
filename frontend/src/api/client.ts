@@ -1,10 +1,12 @@
 import type {
+  Credentials,
   Me,
   Message,
   NewProduct,
   Order,
   PlaceOrder,
   Product,
+  SignUp,
   StockItem,
   User,
   UserDetails,
@@ -48,9 +50,6 @@ async function errorMessage(response: Response): Promise<string> {
   if (response.status >= 500) {
     return 'This part of the shop is not responding. If it was just started, give it half a minute and try again.'
   }
-  if (response.status === 401) {
-    return 'Sign in to continue.'
-  }
   if (response.status === 403) {
     return 'Your account is not allowed to do that.'
   }
@@ -62,6 +61,9 @@ async function errorMessage(response: Response): Promise<string> {
   const body = await response.json().catch(() => null)
   if (typeof body?.error === 'string' && !('status' in body)) {
     return body.error
+  }
+  if (response.status === 401) {
+    return 'Log in to continue.'
   }
   return 'The shop did not accept that. Check what you entered and try again.'
 }
@@ -81,6 +83,10 @@ export const api = {
       if (error instanceof ApiError && error.status === 401) return null
       throw error
     }),
+  signUp: (details: SignUp) => request<User>('/sign-up', sendJson('POST', details)),
+  /** Opens a session, kept in a cookie. The gateway expects a form here, not JSON. */
+  logIn: ({ email, password }: Credentials) =>
+    send('/api/login', { method: 'POST', body: new URLSearchParams({ username: email, password }) }),
   signOut: () => send('/logout', { method: 'POST' }),
 
   products: () => request<Product[]>('/products'),

@@ -1,0 +1,9 @@
+.google {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  max-width: 28rem;
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+}

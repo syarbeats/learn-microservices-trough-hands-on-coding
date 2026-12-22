@@ -119,9 +119,9 @@ export function CartPage() {
           )}
           {placeOrder.isError && <Notice>{placeOrder.error.message}</Notice>}
           {me === null ? (
-            <a href="/oauth2/authorization/google" className="key primary">
-              Sign in with Google to order
-            </a>
+            <Link to="/login" state={{ from: '/cart' }} className="key primary">
+              Log in to order
+            </Link>
           ) : (
             <button className="key primary" disabled={!me || placeOrder.isPending || hasUnknown}>
               {placeOrder.isPending ? 'Placing order…' : 'Place order'}

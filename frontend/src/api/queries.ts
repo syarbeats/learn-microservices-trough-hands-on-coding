@@ -6,7 +6,7 @@ import {
   type MutationFunction,
 } from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { Order, User } from './types'
+import type { Credentials, Order, SignUp, User } from './types'
 
 const PENDING_POLL_MS = 1000
 const LIST_POLL_MS = 5000
@@ -27,6 +27,23 @@ export function createQueryClient() {
 /** The signed-in user, or null when nobody is. */
 export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
+}
+
+export const useLogIn = () => useStartSession(api.logIn)
+
+export const useSignUp = () =>
+  useStartSession(async (details: SignUp) => {
+    await api.signUp(details)
+    await api.logIn(details)
+  })
+
+function useStartSession<Variables extends Credentials>(mutationFn: MutationFunction<unknown, Variables>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    // What the API answers depends on who asks, so nothing cached before is still right.
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
 }
 
 export function useSignOut() {
