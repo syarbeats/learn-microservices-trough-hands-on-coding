@@ -34,6 +34,50 @@ spring:
                 - Path=/api/notifications/**
               filters:
                 - StripPrefix=1
+            # OpenAPI documents of the services, shown together in the gateway's Swagger UI.
+            # X-Api-Prefix tells the service that its API is under /api here. (The gateway drops
+            # X-Forwarded-* headers unless trusted-proxies is set, so it has its own name.)
+            - id: product-service-docs
+              uri: lb://product-service
+              predicates:
+                - Path=/api-docs/product-service
+              filters:
+                - SetPath=/v3/api-docs
+                - SetRequestHeader=X-Api-Prefix, /api
+            - id: inventory-service-docs
+              uri: lb://inventory-service
+              predicates:
+                - Path=/api-docs/inventory-service
+              filters:
+                - SetPath=/v3/api-docs
+                - SetRequestHeader=X-Api-Prefix, /api
+            - id: order-service-docs
+              uri: lb://order-service
+              predicates:
+                - Path=/api-docs/order-service
+              filters:
+                - SetPath=/v3/api-docs
+                - SetRequestHeader=X-Api-Prefix, /api
+            - id: notification-service-docs
+              uri: lb://notification-service
+              predicates:
+                - Path=/api-docs/notification-service
+              filters:
+                - SetPath=/v3/api-docs
+                - SetRequestHeader=X-Api-Prefix, /api
+
+# One Swagger UI for all services: http://localhost:8080/swagger-ui.html
+springdoc:
+  swagger-ui:
+    urls:
+      - name: product-service
+        url: /api-docs/product-service
+      - name: inventory-service
+        url: /api-docs/inventory-service
+      - name: order-service
+        url: /api-docs/order-service
+      - name: notification-service
+        url: /api-docs/notification-service
 
 management:
   endpoints:
