@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.shop.order.client.ProductClient.UnknownProductException;
 import com.example.shop.order.dto.PlaceOrderRequest;
 import com.example.shop.order.model.CustomerOrder;
-import com.example.shop.order.repository.OrderRepository;
 import com.example.shop.order.service.OrderService;
 
 @Tag(name = "Orders")
@@ -32,11 +31,9 @@ import com.example.shop.order.service.OrderService;
 public class OrderController {
 
     private final OrderService orderService;
-    private final OrderRepository orders;
 
-    public OrderController(OrderService orderService, OrderRepository orders) {
+    public OrderController(OrderService orderService) {
         this.orderService = orderService;
-        this.orders = orders;
     }
 
     /** Returns 202: the order is PENDING until inventory-service answers over the broker. */
@@ -53,7 +50,7 @@ public class OrderController {
     @Operation(summary = "List all orders")
     @GetMapping
     public List<CustomerOrder> all() {
-        return orders.findAll();
+        return orderService.findAll();
     }
 
     @Operation(summary = "Get an order by id")
@@ -61,7 +58,7 @@ public class OrderController {
     @ApiResponse(responseCode = "404", description = "No order with this id", content = @Content)
     @GetMapping("/{id}")
     public ResponseEntity<CustomerOrder> one(@PathVariable Long id) {
-        return ResponseEntity.of(orders.findById(id));
+        return ResponseEntity.of(orderService.findById(id));
     }
 
     @ExceptionHandler(UnknownProductException.class)

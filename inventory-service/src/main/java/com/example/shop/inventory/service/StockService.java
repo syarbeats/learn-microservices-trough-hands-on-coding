@@ -1,5 +1,8 @@
 package com.example.shop.inventory.service;
 
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +18,22 @@ public class StockService {
 
     public StockService(StockItemRepository stock) {
         this.stock = stock;
+    }
+
+    public List<StockItem> findAll() {
+        return stock.findAll();
+    }
+
+    public Optional<StockItem> findById(Long productId) {
+        return stock.findById(productId);
+    }
+
+    /** Creates the stock item if the product has none yet. */
+    @Transactional
+    public StockItem setQuantity(Long productId, int quantity) {
+        StockItem item = stock.findById(productId).orElseGet(() -> new StockItem(productId, 0));
+        item.setQuantity(quantity);
+        return stock.save(item);
     }
 
     /** All-or-nothing: either every line is reserved or nothing changes. */

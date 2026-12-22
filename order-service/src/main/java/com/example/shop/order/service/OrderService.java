@@ -1,6 +1,7 @@
 package com.example.shop.order.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +42,14 @@ public class OrderService {
         this.orders = orders;
         this.productClient = productClient;
         this.streamBridge = streamBridge;
+    }
+
+    public List<CustomerOrder> findAll() {
+        return orders.findAll();
+    }
+
+    public Optional<CustomerOrder> findById(Long id) {
+        return orders.findById(id);
     }
 
     @Transactional

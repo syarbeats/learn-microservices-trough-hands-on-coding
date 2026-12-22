@@ -2,6 +2,7 @@ package com.example.shop.user.service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,14 @@ public class UserService {
 
     public UserService(UserRepository users) {
         this.users = users;
+    }
+
+    public List<User> findAll() {
+        return users.findAllByOrderById();
+    }
+
+    public Optional<User> findById(Long id) {
+        return users.findById(id);
     }
 
     @Transactional

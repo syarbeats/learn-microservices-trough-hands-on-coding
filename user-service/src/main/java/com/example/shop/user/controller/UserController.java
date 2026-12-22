@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.shop.user.dto.UserRequest;
 import com.example.shop.user.model.User;
-import com.example.shop.user.repository.UserRepository;
 import com.example.shop.user.service.UserService;
 import com.example.shop.user.service.UserService.UnknownUserException;
 import com.example.shop.user.service.UserService.UserConflictException;
@@ -34,17 +33,15 @@ import com.example.shop.user.service.UserService.UserConflictException;
 public class UserController {
 
     private final UserService userService;
-    private final UserRepository users;
 
-    public UserController(UserService userService, UserRepository users) {
+    public UserController(UserService userService) {
         this.userService = userService;
-        this.users = users;
     }
 
     @Operation(summary = "List all users, deactivated ones included")
     @GetMapping
     public List<User> all() {
-        return users.findAllByOrderById();
+        return userService.findAll();
     }
 
     @Operation(summary = "Get a user by id")
@@ -52,7 +49,7 @@ public class UserController {
     @ApiResponse(responseCode = "404", description = "No user with this id", content = @Content)
     @GetMapping("/{id}")
     public ResponseEntity<User> one(@PathVariable Long id) {
-        return ResponseEntity.of(users.findById(id));
+        return ResponseEntity.of(userService.findById(id));
     }
 
     @Operation(summary = "Create a user", description = "New users are ACTIVE.")

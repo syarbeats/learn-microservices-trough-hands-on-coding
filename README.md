@@ -93,6 +93,23 @@ There is no sign-in yet, so accounts have no password, roles don't restrict anyt
 | RabbitMQ | 5672 / 15672 | UI at http://localhost:15672, `shop` / `rabbit-pw-change-me` |
 | PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb`, `userdb` |
 
+## Code layout
+
+The domain services share one package layout. A request goes from controller to service to repository, and controllers never use a repository directly.
+
+| Package | What is in it |
+|---|---|
+| `controller` | REST endpoints: validation, status codes, API docs |
+| `service` | business rules and transactions |
+| `repository` | Spring Data JPA repositories |
+| `model` | entities and their enums |
+| `dto` | request bodies |
+| `messaging`, `events` | broker listeners, and the messages they exchange |
+| `client` | calls to other services (order-service) |
+| `config`, `filter` | API docs setup, seed data, HTTP filters |
+
+A service only has the packages it needs. notification-service keeps its e-mails in memory, for example, so it has no `repository`. The `*Application` class stays in the root package, because Spring scans for components from there down.
+
 ## Running it
 
 Prerequisites: **JDK 17+**, **Docker Desktop** (also used by the tests), Maven 3.9+ (or IntelliJ's bundled Maven), and **Node.js 22.22+** for the frontend.

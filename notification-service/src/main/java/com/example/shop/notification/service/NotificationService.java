@@ -1,0 +1,56 @@
+package com.example.shop.notification.service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedDeque;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import com.example.shop.notification.events.OrderStatusEvent;
+import com.example.shop.notification.model.Notification;
+
+/**
+ * Pretends to e-mail the customer when an order is confirmed or rejected. The mail provider
+ * API key is a secret served from Vault (secret/notification-service) via the Config Server.
+ * Sent e-mails are only kept in memory, so this service has no repository.
+ */
+@Service
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private final Deque<Notification> sent = new ConcurrentLinkedDeque<>();
+
+    @Value("${notification.sender}")
+    private String sender;
+
+    @Value("${notification.mail.api-key:missing}")
+    private String apiKey;
+
+    public void notifyCustomer(OrderStatusEvent event) {
+        String subject = "Order #" + event.orderId() + " " + event.status().toLowerCase();
+        String body = "CONFIRMED".equals(event.status())
+                ? "Thanks! Your order total is " + event.total() + "."
+                : "Sorry, we could not fulfil your order: " + event.reason();
+        log.info("Mail from {} to {} [api key {}]: {} - {}", sender, event.customerEmail(),
+                mask(apiKey), subject, body);
+        sent.addFirst(new Notification(event.customerEmail(), subject, body, Instant.now()));
+        while (sent.size() > 50) {
+            sent.removeLast();
+        }
+    }
+
+    /** The last 50 e-mails, newest first. */
+    public List<Notification> recent() {
+        return Collections.unmodifiableList(new ArrayList<>(sent));
+    }
+
+    private static String mask(String value) {
+        return value.length() <= 4 ? "****" : "****" + value.substring(value.length() - 4);
+    }
+}
