@@ -41,7 +41,7 @@ class GatewayRoutingIntegrationTest {
     static void services(DynamicPropertyRegistry registry) {
         String uri = "http://localhost:" + backend.port();
         for (String service : new String[] {"product-service", "inventory-service", "order-service",
-                "notification-service"}) {
+                "notification-service", "user-service"}) {
             registry.add("spring.cloud.discovery.client.simple.instances." + service + "[0].uri", () -> uri);
         }
     }
@@ -68,6 +68,9 @@ class GatewayRoutingIntegrationTest {
 
         client.get().uri("/api/notifications").exchange()
                 .expectBody().jsonPath("$.path").isEqualTo("/notifications");
+
+        client.get().uri("/api/users/2").exchange()
+                .expectBody().jsonPath("$.path").isEqualTo("/users/2");
     }
 
     @Test
@@ -97,13 +100,13 @@ class GatewayRoutingIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.urls[*].url").value(urls -> assertThat(urls).asInstanceOf(LIST)
                         .containsExactlyInAnyOrder("/api-docs/product-service", "/api-docs/inventory-service",
-                                "/api-docs/order-service", "/api-docs/notification-service"));
+                                "/api-docs/order-service", "/api-docs/notification-service", "/api-docs/user-service"));
     }
 
     @Test
     void forwardsDocsRequestsWithTheApiPrefix() {
         for (String service : new String[] {"product-service", "inventory-service", "order-service",
-                "notification-service"}) {
+                "notification-service", "user-service"}) {
             client.get().uri("/api-docs/" + service).exchange()
                     .expectStatus().isOk()
                     .expectBody()
