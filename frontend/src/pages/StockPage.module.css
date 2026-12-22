@@ -1,0 +1,37 @@
+.stockForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.stockForm input {
+  width: 7rem;
+}
+
+.error {
+  flex-basis: 100%;
+  color: var(--bad);
+}
+
+.addProduct {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem 1.5rem;
+  max-width: 40rem;
+  margin-top: 3.5rem;
+}
+
+.addProduct > :not(label) {
+  grid-column: 1 / -1;
+}
+
+.addProduct button {
+  justify-self: start;
+}
+
+@media (max-width: 40rem) {
+  .addProduct {
+    grid-template-columns: 1fr;
+  }
+}
