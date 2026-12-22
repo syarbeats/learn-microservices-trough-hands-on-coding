@@ -165,6 +165,7 @@ echo "All services are up."
 if $FRONTEND; then echo "  Shop    : http://localhost:5173"; fi
 cat <<MSG
   Gateway : http://localhost:8080/api/products
+  API docs: http://localhost:8080/swagger-ui.html
   Eureka  : http://localhost:8761
   Logs    : logs/<service>.log
   Stop    : scripts/run-all.sh --stop

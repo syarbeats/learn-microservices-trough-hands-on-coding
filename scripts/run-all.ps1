@@ -217,6 +217,7 @@ Write-Host ''
 Write-Host 'All services are up.' -ForegroundColor Green
 if ($frontend) { Write-Host '  Shop    : http://localhost:5173' }
 Write-Host '  Gateway : http://localhost:8080/api/products'
+Write-Host '  API docs: http://localhost:8080/swagger-ui.html'
 Write-Host '  Eureka  : http://localhost:8761'
 Write-Host '  Logs    : logs\<service>.log'
 Write-Host '  Stop    : .\scripts\run-all.ps1 -Stop'
