@@ -4,13 +4,15 @@
 
 .DESCRIPTION
   Order: infrastructure (docker compose) -> config-server -> discovery-server
-         -> product (x2), inventory, order, notification -> api-gateway.
+         -> product (x2), inventory, order, notification -> api-gateway
+         -> frontend dev server.
   Each service runs in the background; output goes to logs\<service>.log.
 
 .EXAMPLE
   .\scripts\run-all.ps1               # build jars if missing, start everything
   .\scripts\run-all.ps1 -Build        # always rebuild first
   .\scripts\run-all.ps1 -NoInfra      # infrastructure is already running
+  .\scripts\run-all.ps1 -NoFrontend   # backend only (also the default when Node.js is missing)
   .\scripts\run-all.ps1 -Stop         # stop the services started by this script
   If scripts are blocked: powershell -ExecutionPolicy Bypass -File .\scripts\run-all.ps1
 #>
@@ -18,6 +20,7 @@ param(
     [switch]$Build,          # run "mvnw package -DskipTests" before starting
     [switch]$NoInfra,        # don't run "docker compose up -d"
     [switch]$SingleProduct,  # start one product-service instead of two
+    [switch]$NoFrontend,     # don't start the React dev server
     [switch]$Stop,           # stop everything started by a previous run
     [int]$TimeoutSeconds = 180
 )
@@ -47,6 +50,11 @@ if ($Stop) {
 
 # ------------------------------------------------------------------ prerequisites
 if (-not (Get-Command java -ErrorAction SilentlyContinue)) { throw 'java not found on PATH (JDK 17+ required).' }
+$frontend = -not $NoFrontend
+if ($frontend -and -not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Write-Host 'npm not found on PATH, so the frontend is skipped (Node.js 22.22+ required).' -ForegroundColor Yellow
+    $frontend = $false
+}
 if (Test-Path -LiteralPath $pidFile) {
     Write-Host 'Services from a previous run are still recorded; stopping them first.'
     Stop-All
@@ -119,25 +127,70 @@ function Wait-Healthy([string[]]$Names) {
     }
 }
 
+function Start-Frontend {
+    $dir = Join-Path $root 'frontend'
+    $lock = Join-Path $dir 'package-lock.json'
+    $installed = Join-Path $dir 'node_modules\.package-lock.json'
+    # npm ci only when dependencies are missing or package-lock.json changed since the last install
+    if (-not (Test-Path -LiteralPath $installed) -or
+        (Get-Item -LiteralPath $lock).LastWriteTime -gt (Get-Item -LiteralPath $installed -Force).LastWriteTime) {
+        Write-Host '  installing dependencies...'
+        $npm = if ($onWindows) { 'npm.cmd' } else { 'npm' }
+        Push-Location -LiteralPath $dir
+        try { & $npm ci --no-audit --no-fund } finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
+    }
+    # node directly rather than "npm run dev", so that the recorded pid is the server itself
+    $options = @{
+        FilePath               = 'node'
+        ArgumentList           = 'node_modules/vite/bin/vite.js'
+        WorkingDirectory       = $dir
+        RedirectStandardOutput = Join-Path $logDir 'frontend.log'
+        RedirectStandardError  = Join-Path $logDir 'frontend.err.log'
+        PassThru               = $true
+    }
+    if ($onWindows) { $options.WindowStyle = 'Hidden' }
+    $proc = Start-Process @options
+    Add-Content -LiteralPath $pidFile -Value "frontend=$($proc.Id)"
+    Write-Host ("  started {0,-22} port {1}  pid {2}" -f 'frontend', 5173, $proc.Id)
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ($true) {
+        if ($proc.HasExited) {
+            Get-Content -LiteralPath (Join-Path $logDir 'frontend.err.log') -Tail 25
+            throw 'frontend failed to start. See logs\frontend.err.log.'
+        }
+        try {
+            Invoke-WebRequest -Uri 'http://localhost:5173' -UseBasicParsing -TimeoutSec 3 | Out-Null
+            break
+        } catch { }
+        if ((Get-Date) -gt $deadline) { throw "frontend did not answer within $TimeoutSeconds s." }
+        Start-Sleep -Seconds 1
+    }
+    Write-Host ("  healthy {0,-22} http://localhost:{1}" -f 'frontend', 5173) -ForegroundColor Green
+}
+
+$steps = if ($frontend) { 6 } else { 5 }
+
 try {
     # ------------------------------------------------------------------ 1. infrastructure
     if (-not $NoInfra) {
-        Write-Host '1/5 Infrastructure (Vault, Postgres, RabbitMQ)'
+        Write-Host "1/$steps Infrastructure (Vault, Postgres, RabbitMQ)"
         & docker compose up -d
         if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed. Is Docker Desktop running? Use -NoInfra if you run the infrastructure yourself.' }
         Wait-Port 'Vault' 8200; Wait-Port 'Postgres' 5432; Wait-Port 'RabbitMQ' 5672
     }
 
     # ------------------------------------------------------------------ 2-5. services
-    Write-Host '2/5 Config Server'
+    Write-Host "2/$steps Config Server"
     Start-Jar 'config-server' 'config-server' 8888
     Wait-Healthy 'config-server'
 
-    Write-Host '3/5 Service registry'
+    Write-Host "3/$steps Service registry"
     Start-Jar 'discovery-server' 'discovery-server' 8761
     Wait-Healthy 'discovery-server'
 
-    Write-Host '4/5 Domain services'
+    Write-Host "4/$steps Domain services"
     Start-Jar 'product-service' 'product-service' 8081
     if (-not $SingleProduct) { Start-Jar 'product-service-2' 'product-service' 8091 }
     Start-Jar 'inventory-service' 'inventory-service' 8083
@@ -145,9 +198,14 @@ try {
     Start-Jar 'notification-service' 'notification-service' 8084
     Wait-Healthy @($started.Keys | Where-Object { $_ -notin 'config-server', 'discovery-server' })
 
-    Write-Host '5/5 API Gateway'
+    Write-Host "5/$steps API Gateway"
     Start-Jar 'api-gateway' 'api-gateway' 8080
     Wait-Healthy 'api-gateway'
+
+    if ($frontend) {
+        Write-Host "6/$steps Frontend"
+        Start-Frontend
+    }
 
 } catch {
     Write-Host 'Startup failed; stopping the services that were started.' -ForegroundColor Yellow
@@ -157,6 +215,7 @@ try {
 
 Write-Host ''
 Write-Host 'All services are up.' -ForegroundColor Green
+if ($frontend) { Write-Host '  Shop    : http://localhost:5173' }
 Write-Host '  Gateway : http://localhost:8080/api/products'
 Write-Host '  Eureka  : http://localhost:8761'
 Write-Host '  Logs    : logs\<service>.log'

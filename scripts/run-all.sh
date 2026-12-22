@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Starts every service jar in dependency order, waiting for each to be healthy.
 #   infrastructure (docker compose) -> config-server -> discovery-server
-#   -> product (x2), inventory, order, notification -> api-gateway
+#   -> product (x2), inventory, order, notification -> api-gateway -> frontend dev server
 # Output goes to logs/<service>.log. Works on macOS, Linux and Git Bash.
 #
 #   scripts/run-all.sh                  build jars if missing, start everything
 #   scripts/run-all.sh --build          always rebuild first
 #   scripts/run-all.sh --no-infra       infrastructure is already running
 #   scripts/run-all.sh --single-product one product-service instead of two
+#   scripts/run-all.sh --no-frontend    backend only (also the default when Node.js is missing)
 #   scripts/run-all.sh --stop           stop the services started by this script
 set -euo pipefail
 
@@ -16,12 +17,13 @@ ROOT=$(pwd)
 LOG_DIR="$ROOT/logs"
 PID_FILE="$LOG_DIR/pids.txt"
 TIMEOUT="${TIMEOUT:-180}"
-BUILD=false; INFRA=true; SECOND_PRODUCT=true; STOP=false
+BUILD=false; INFRA=true; SECOND_PRODUCT=true; FRONTEND=true; STOP=false
 for arg in "$@"; do
   case "$arg" in
     --build) BUILD=true ;;
     --no-infra) INFRA=false ;;
     --single-product) SECOND_PRODUCT=false ;;
+    --no-frontend) FRONTEND=false ;;
     --stop) STOP=true ;;
     *) echo "Unknown option: $arg"; exit 2 ;;
   esac
@@ -43,6 +45,10 @@ fi
 
 command -v java >/dev/null || { echo "java not found on PATH (JDK 17+ required)."; exit 1; }
 command -v curl >/dev/null || { echo "curl not found on PATH."; exit 1; }
+if $FRONTEND && ! command -v npm >/dev/null; then
+  echo "npm not found on PATH, so the frontend is skipped (Node.js 22.22+ required)."
+  FRONTEND=false
+fi
 if [[ -f "$PID_FILE" ]]; then echo "Stopping services from a previous run first."; stop_all; fi
 
 MODULES=(config-server discovery-server product-service inventory-service order-service notification-service api-gateway)
@@ -78,6 +84,26 @@ start_jar() { # name module port
   printf "  started %-22s port %s  pid %s\n" "$1" "$3" "$pid"
 }
 
+start_frontend() {
+  # npm ci only when dependencies are missing or package-lock.json changed since the last install
+  if [[ ! -f frontend/node_modules/.package-lock.json || frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]]; then
+    echo "  installing dependencies..."
+    (cd frontend && npm ci --no-audit --no-fund) > "$LOG_DIR/frontend.log" 2>&1 \
+      || { echo "npm ci failed. Last lines of logs/frontend.log:"; tail -n 25 "$LOG_DIR/frontend.log"; exit 1; }
+  fi
+  # node directly rather than "npm run dev", so that the recorded pid is the server itself
+  (cd frontend && exec nohup node node_modules/vite/bin/vite.js) > "$LOG_DIR/frontend.log" 2>&1 &
+  local pid=$! deadline=$((SECONDS + TIMEOUT))
+  echo "frontend=$pid" >> "$PID_FILE"
+  printf "  started %-22s port %s  pid %s\n" frontend 5173 "$pid"
+  until curl -fs -m 3 -o /dev/null http://localhost:5173; do
+    kill -0 "$pid" 2>/dev/null || { echo "frontend exited. Last lines of logs/frontend.log:"; tail -n 25 "$LOG_DIR/frontend.log"; exit 1; }
+    (( SECONDS < deadline )) || { echo "frontend did not answer within ${TIMEOUT}s. See logs/frontend.log."; exit 1; }
+    sleep 1
+  done
+  printf "  healthy %-22s http://localhost:%s\n" frontend 5173
+}
+
 wait_healthy() { # names...
   local deadline=$((SECONDS + TIMEOUT)) pending=("$@")
   while ((${#pending[@]})); do
@@ -100,21 +126,23 @@ wait_healthy() { # names...
   done
 }
 
+STEPS=5; if $FRONTEND; then STEPS=6; fi
+
 if $INFRA; then
-  echo "1/5 Infrastructure (Vault, Postgres, RabbitMQ)"
+  echo "1/$STEPS Infrastructure (Vault, Postgres, RabbitMQ)"
   docker compose up -d
   wait_port Vault 8200; wait_port Postgres 5432; wait_port RabbitMQ 5672
 fi
 
-echo "2/5 Config Server"
+echo "2/$STEPS Config Server"
 start_jar config-server config-server 8888
 wait_healthy config-server
 
-echo "3/5 Service registry"
+echo "3/$STEPS Service registry"
 start_jar discovery-server discovery-server 8761
 wait_healthy discovery-server
 
-echo "4/5 Domain services"
+echo "4/$STEPS Domain services"
 domain=(product-service inventory-service order-service notification-service)
 start_jar product-service product-service 8081
 if $SECOND_PRODUCT; then start_jar product-service-2 product-service 8091; domain+=(product-service-2); fi
@@ -123,13 +151,19 @@ start_jar order-service order-service 8082
 start_jar notification-service notification-service 8084
 wait_healthy "${domain[@]}"
 
-echo "5/5 API Gateway"
+echo "5/$STEPS API Gateway"
 start_jar api-gateway api-gateway 8080
 wait_healthy api-gateway
 
-cat <<MSG
+if $FRONTEND; then
+  echo "6/$STEPS Frontend"
+  start_frontend
+fi
 
-All services are up.
+echo
+echo "All services are up."
+if $FRONTEND; then echo "  Shop    : http://localhost:5173"; fi
+cat <<MSG
   Gateway : http://localhost:8080/api/products
   Eureka  : http://localhost:8761
   Logs    : logs/<service>.log
