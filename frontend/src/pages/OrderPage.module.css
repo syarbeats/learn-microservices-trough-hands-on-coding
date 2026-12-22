@@ -1,0 +1,86 @@
+.progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 3rem;
+}
+
+.progress li {
+  position: relative;
+  padding: 2.25rem 2rem 0 0;
+  color: var(--ink-soft);
+}
+
+/* the line from one step to the next */
+.progress li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0.625rem;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--line);
+}
+
+.progress li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--ground);
+  border: 4px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.progress .done,
+.progress .active,
+.progress .declined {
+  color: var(--ink);
+}
+
+.progress .done::before {
+  background: var(--good);
+  border-color: var(--good);
+}
+
+.progress li.done:not(:last-child)::after {
+  background: var(--good);
+}
+
+.progress .active::before {
+  background: var(--key);
+  border-color: var(--key-side);
+  animation: press 0.9s ease-in-out infinite alternate;
+}
+
+.progress .declined::before {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+
+@keyframes press {
+  to {
+    transform: scale(0.75);
+  }
+}
+
+@media (max-width: 40rem) {
+  .progress {
+    grid-template-columns: 1fr;
+  }
+
+  .progress li {
+    padding: 0 0 1.75rem 2.5rem;
+  }
+
+  .progress li:not(:last-child)::after {
+    top: 0;
+    bottom: 0;
+    left: 0.625rem;
+    right: auto;
+    width: 4px;
+    height: auto;
+  }
+}

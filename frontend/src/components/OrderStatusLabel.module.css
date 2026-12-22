@@ -1,0 +1,27 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.PENDING {
+  color: var(--pending);
+}
+
+.CONFIRMED {
+  color: var(--good);
+}
+
+.REJECTED {
+  color: var(--bad);
+}

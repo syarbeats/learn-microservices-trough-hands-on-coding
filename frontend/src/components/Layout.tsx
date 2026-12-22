@@ -18,6 +18,7 @@ export function Layout() {
           <NavLink to="/" end>
             Shop
           </NavLink>
+          <NavLink to="/orders">Orders</NavLink>
         </nav>
         <Link to="/cart" className={`key ${styles.cart}`} aria-label={`Cart, ${count} items`}>
           Cart <span className={styles.count}>{count}</span>
