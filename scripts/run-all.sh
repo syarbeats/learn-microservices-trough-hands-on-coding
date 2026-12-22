@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts every service jar in dependency order, waiting for each to be healthy.
 #   infrastructure (docker compose) -> config-server -> discovery-server
-#   -> product (x2), inventory, order, notification -> api-gateway -> frontend dev server
+#   -> product (x2), inventory, order, notification, user -> api-gateway -> frontend dev server
 # Output goes to logs/<service>.log. Works on macOS, Linux and Git Bash.
 #
 #   scripts/run-all.sh                  build jars if missing, start everything
@@ -51,7 +51,7 @@ if $FRONTEND && ! command -v npm >/dev/null; then
 fi
 if [[ -f "$PID_FILE" ]]; then echo "Stopping services from a previous run first."; stop_all; fi
 
-MODULES=(config-server discovery-server product-service inventory-service order-service notification-service api-gateway)
+MODULES=(config-server discovery-server product-service inventory-service order-service notification-service user-service api-gateway)
 missing=false
 for m in "${MODULES[@]}"; do [[ -f "$m/target/$m.jar" ]] || missing=true; done
 if $BUILD || $missing; then
@@ -143,12 +143,13 @@ start_jar discovery-server discovery-server 8761
 wait_healthy discovery-server
 
 echo "4/$STEPS Domain services"
-domain=(product-service inventory-service order-service notification-service)
+domain=(product-service inventory-service order-service notification-service user-service)
 start_jar product-service product-service 8081
 if $SECOND_PRODUCT; then start_jar product-service-2 product-service 8091; domain+=(product-service-2); fi
 start_jar inventory-service inventory-service 8083
 start_jar order-service order-service 8082
 start_jar notification-service notification-service 8084
+start_jar user-service user-service 8085
 wait_healthy "${domain[@]}"
 
 echo "5/$STEPS API Gateway"
