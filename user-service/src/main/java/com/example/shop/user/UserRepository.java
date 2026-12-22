@@ -1,0 +1,17 @@
+package com.example.shop.user;
+
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+
+import jakarta.persistence.LockModeType;
+
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    List<User> findAllByOrderById();
+
+    /** Locks the rows, so that two requests can't each remove one of the last two admins. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<User> findByRoleAndStatusOrderById(UserRole role, UserStatus status);
+}
