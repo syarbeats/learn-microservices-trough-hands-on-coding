@@ -74,7 +74,27 @@ Services then register in **Eureka** and find each other by name (`product-servi
 - Accounts are deactivated, not deleted, and can be activated again.
 - The only active admin can't be deactivated or made a customer (`409 Conflict`).
 
-There is no sign-in yet, so accounts have no password, roles don't restrict anything, and these endpoints are open like all the others. Orders are still placed with just an email address and are not linked to an account.
+### Signing in
+
+Visitors can browse the catalog. To order they need an account, and there are two ways in:
+
+- **Email and password.** `POST /api/sign-up` creates a customer in user-service, which stores only a PBKDF2 hash of the password. `POST /api/login` is handled by the gateway: it asks user-service to check the password and then opens a session.
+- **Google** (OAuth 2.0 / OpenID Connect). The gateway sends the visitor to Google, and user-service finds or creates their account. It needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`; without them, only email and password work.
+
+Either way the gateway keeps the session (cookie `SESSION`) and tells the services who is calling in the headers `X-User-Email` and `X-User-Role`. It removes those headers from incoming requests. Customers see their own orders; stock, users, messages and adding products are for admins. Every change needs the CSRF token: send the value of the `XSRF-TOKEN` cookie back in the `X-XSRF-TOKEN` header.
+
+Email addresses are not verified at sign-up, because notification-service only logs its e-mails. Two rules limit what someone can do with an address that isn't theirs:
+
+- Signing up with the email of an existing account is refused (`409 Conflict`). It never adds a password to that account. This also goes for accounts an admin created, so their owners can only sign in with Google.
+- The first Google sign-in to an account removes its password and ends its password sessions, because Google has confirmed who owns the address. From then on the account signs in with Google only.
+
+Nobody can sign up as an admin. An admin gives the role to others on the Users page. The first one has to be set in the database, after signing up:
+
+```bash
+docker compose exec postgres psql -U postgres -d userdb -c "UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.com'"
+```
+
+The role is read at sign-in, so log out and in again afterwards.
 
 ## Services and ports
 
@@ -88,7 +108,7 @@ There is no sign-in yet, so accounts have no password, roles don't restrict anyt
 | order-service | 8082 | `/orders`, `/orders/{id}` |
 | inventory-service | 8083 | `/inventory`, `/inventory/{productId}` (`PUT ?quantity=`) |
 | notification-service | 8084 | `/notifications` |
-| user-service | 8085 | `/users`, `/users/{id}`, `/users/{id}/activate`, `/users/{id}/deactivate` |
+| user-service | 8085 | `/sign-up`, `/users`, `/users/{id}`, `/users/{id}/activate`, `/users/{id}/deactivate` |
 | Vault | 8200 | UI at http://localhost:8200, token `root` |
 | RabbitMQ | 5672 / 15672 | UI at http://localhost:15672, `shop` / `rabbit-pw-change-me` |
 | PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb`, `userdb` |
@@ -175,17 +195,18 @@ Stop with `docker compose -f docker-compose.yml -f docker-compose.apps.yml down`
 
 | Page | What it does | API |
 |---|---|---|
+| Log in, Sign up | email and password, or Google | `POST /api/login`, `POST /api/sign-up` |
 | Shop | catalog with stock levels, add to cart | `GET /api/products`, `GET /api/inventory` |
 | Cart | change quantities, place the order | `POST /api/orders` |
 | Order | follows the order saga live: polls while the order is `PENDING` | `GET /api/orders/{id}` |
-| Orders | all orders, newest first | `GET /api/orders` |
+| Orders | your orders, or all of them for an admin, newest first | `GET /api/orders` |
 | Stock | set stock levels, add products | `PUT /api/inventory/{id}`, `POST /api/products` |
 | Users | list and add users, change their details and role, deactivate them | `/api/users` |
 | Messages | the e-mails notification-service "sent" | `GET /api/notifications` |
 
 To see a rejected order, put 5 headsets in the cart: only 2 are in stock. The cart warns about it but still lets you order, because inventory-service makes the decision.
 
-The browser only talks to the origin that served the page, so the gateway needs no CORS configuration: the Vite dev server (`vite.config.ts`) and nginx (`nginx.conf.template`) both forward `/api` to the gateway. Set `GATEWAY_URL` to point either of them somewhere else.
+The browser only talks to the origin that served the page, so the gateway needs no CORS configuration: the Vite dev server (`vite.config.ts`) and nginx (`nginx.conf.template`) both forward `/api`, `/oauth2`, `/login/oauth2` and `/logout` to the gateway. Set `GATEWAY_URL` to point either of them somewhere else.
 
 ```bash
 cd frontend
@@ -222,24 +243,28 @@ curl -i http://localhost:8080/api/products/1
 # Config + secrets: greeting from config-repo, DB user and a shared secret from Vault
 curl http://localhost:8080/api/products/config-info
 
+# Sign up and log in. cookies.txt keeps the session and the CSRF token, which every change needs
+curl -c cookies.txt http://localhost:8080/api/products
+token() { awk '$6 == "XSRF-TOKEN" { print $7 }' cookies.txt; }
+curl -b cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/sign-up \
+     -H "Content-Type: application/json" \
+     -d '{"email":"cara@example.com","fullName":"Cara Lim","password":"correct horse battery"}'
+curl -b cookies.txt -c cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/login \
+     --data-urlencode "username=cara@example.com" --data-urlencode "password=correct horse battery"
+curl -b cookies.txt http://localhost:8080/api/me
+
 # Place an order (confirmed)
-curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" \
-     -d '{"customerEmail":"ana@example.com","items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
+curl -b cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/orders \
+     -H "Content-Type: application/json" \
+     -d '{"items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
 
 # Place an order that fails: product 4 only has 2 units in stock
-curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" \
-     -d '{"customerEmail":"bo@example.com","items":[{"productId":4,"quantity":5}]}'
+curl -b cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/orders \
+     -H "Content-Type: application/json" -d '{"items":[{"productId":4,"quantity":5}]}'
 
-# Users: list, create, deactivate
-curl http://localhost:8080/api/users
-curl -X POST http://localhost:8080/api/users -H "Content-Type: application/json" \
-     -d '{"email":"cara@example.com","fullName":"Cara Lim","role":"CUSTOMER"}'
-curl -X POST http://localhost:8080/api/users/3/deactivate
-
-# A moment later: statuses, stock, notifications
-curl http://localhost:8080/api/orders
+# A moment later: statuses and stock
+curl -b cookies.txt http://localhost:8080/api/orders
 curl http://localhost:8080/api/inventory
-curl http://localhost:8080/api/notifications
 ```
 
 **Change config without restarting:** edit `demo.greeting` in `config-repo/application.yml`, then
@@ -256,7 +281,7 @@ curl http://localhost:8080/api/notifications
 ## Tests
 
 ```powershell
-mvn verify            # all 58 tests; Docker Desktop must be running (Testcontainers)
+mvn verify            # all backend tests; Docker Desktop must be running (Testcontainers)
 mvn test -pl order-service      # one service
 ```
 
@@ -266,11 +291,11 @@ mvn test -pl order-service      # one service
 | inventory-service | `StockService`: all-or-nothing reservation | `order.placed` in, `stock.result` out, stock decremented in Postgres |
 | order-service | `CustomerOrder` totals and status, `OrderService` saga steps, `ProductClient` HTTP contract | REST in, `order.placed` out, `stock.result` in, `order.status` out, CONFIRMED / REJECTED in Postgres |
 | notification-service | | `order.status` in, mail visible at `/notifications` |
-| user-service | `UserService`: duplicate email, last active admin | full app + real Postgres: create, change, deactivate, validation, conflicts, two admins deactivated at the same time |
-| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes |
+| user-service | `UserService`: duplicate email, last active admin | full app + real Postgres: create, change, deactivate, validation, conflicts, two admins deactivated at the same time, sign-up, password check, first Google sign-in |
+| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes; who may call what; password login with real sessions |
 | config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
 | discovery-server | | starts and reports healthy |
-| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock, users |
+| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock, users, login and sign-up |
 
 How the tests stay independent of the platform:
 
@@ -281,7 +306,7 @@ How the tests stay independent of the platform:
 
 ### End-to-end smoke test
 
-`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, user accounts, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
+`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, sign-up and login, load balancing, a confirmed order, and a rejected order. It adds a customer on every run. It needs only bash and curl (Git Bash works on Windows).
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
@@ -324,7 +349,10 @@ The main design decisions, and the alternatives:
 ### Simplifications you'd fix in production
 
 - Swagger UI is open to everyone: switch it off with `springdoc.swagger-ui.enabled: false` and `springdoc.api-docs.enabled: false`, or put it behind a login.
-- No authentication, so anyone who reaches the gateway can also manage users: add OAuth2/JWT at the gateway (`spring-boot-starter-oauth2-resource-server`) and in services.
+- Email addresses are not verified and a forgotten password can't be reset: both need real e-mail delivery. Check who someone is before making them an admin.
+- No limit on login attempts: add one per account and per IP address, for example with the gateway's `RequestRateLimiter` (needs Redis).
+- Sessions live in the gateway's memory, so a restart signs everyone out and there can only be one gateway: add Spring Session with Redis. A deactivated or changed account keeps its old rights until its session ends.
+- The services trust the user headers, so only the gateway may reach them: don't publish their ports.
 - No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost.
 - No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
 - No distributed tracing: add Micrometer Tracing + Zipkin/Tempo. The gateway already adds an `X-Correlation-Id` header.
