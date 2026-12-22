@@ -6,7 +6,7 @@ import {
   type MutationFunction,
 } from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { Credentials, Order, SignUp, User } from './types'
+import type { Order, User } from './types'
 
 const PENDING_POLL_MS = 1000
 const LIST_POLL_MS = 5000
@@ -29,15 +29,16 @@ export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
 }
 
-export const useLogIn = () => useStartSession(api.logIn)
+export const useLogIn = () => useSessionChange(api.logIn)
+/** Ends the sessions that were opened with the old password, which can include this one. */
+export const useResetPassword = () => useSessionChange(api.resetPassword)
 
-export const useSignUp = () =>
-  useStartSession(async (details: SignUp) => {
-    await api.signUp(details)
-    await api.logIn(details)
-  })
+export const useSignUp = () => useMutation({ mutationFn: api.signUp })
+export const useVerifyEmail = () => useMutation({ mutationFn: api.verifyEmail })
+export const useResendVerification = () => useMutation({ mutationFn: api.resendVerification })
+export const useForgotPassword = () => useMutation({ mutationFn: api.forgotPassword })
 
-function useStartSession<Variables extends Credentials>(mutationFn: MutationFunction<unknown, Variables>) {
+function useSessionChange<Variables>(mutationFn: MutationFunction<unknown, Variables>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,

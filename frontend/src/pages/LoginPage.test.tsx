@@ -48,6 +48,33 @@ test('says why login was refused', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.')
+  expect(screen.queryByRole('button', { name: 'Send the link again' })).not.toBeInTheDocument()
+})
+
+test('offers another link when the address is not confirmed yet', async () => {
+  let resent: unknown
+  server.use(
+    http.post('/api/login', () =>
+      HttpResponse.json(
+        { error: 'Confirm your email address first.', code: 'EMAIL_NOT_VERIFIED' },
+        { status: 401 },
+      ),
+    ),
+    http.post('/api/verify-email/resend', async ({ request }) => {
+      resent = await request.json()
+      return new HttpResponse(null, { status: 202 })
+    }),
+  )
+  renderApp('/login')
+
+  await userEvent.type(await screen.findByLabelText('Email'), 'ana@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'secret-123')
+  await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Confirm your email address first.')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Send the link again' }))
+  expect(await screen.findByText(/a link is on its way/)).toBeInTheDocument()
+  expect(resent).toEqual({ email: 'ana@example.com' })
 })
 
 test('offers Google and sign-up as well', async () => {
@@ -60,14 +87,18 @@ test('offers Google and sign-up as well', async () => {
   expect(screen.getByRole('heading', { name: 'Create an account' })).toBeInTheDocument()
 })
 
-test('signs up and is logged in right away', async () => {
+test('signs up, and asks to confirm the address before logging in', async () => {
   let sent: unknown
+  let resent: unknown
   server.use(
     http.post('/api/sign-up', async ({ request }) => {
       sent = await request.json()
       return HttpResponse.json(ana, { status: 201 })
     }),
-    http.post('/api/login', openSession),
+    http.post('/api/verify-email/resend', async ({ request }) => {
+      resent = await request.json()
+      return new HttpResponse(null, { status: 202 })
+    }),
   )
   renderApp('/sign-up')
 
@@ -76,8 +107,13 @@ test('signs up and is logged in right away', async () => {
   await userEvent.type(screen.getByLabelText(/^Password/), 'secret-123')
   await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
 
-  expect(await screen.findByRole('button', { name: 'Log out Ana Putri' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
+  expect(screen.getByText(/We sent a link to ana@example.com/)).toBeInTheDocument()
   expect(sent).toEqual({ fullName: 'Ana Putri', email: 'ana@example.com', password: 'secret-123' })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Send the link again' }))
+  expect(await screen.findByText(/a link is on its way/)).toBeInTheDocument()
+  expect(resent).toEqual({ email: 'ana@example.com' })
 })
 
 test('says so when the email is taken', async () => {

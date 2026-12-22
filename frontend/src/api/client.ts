@@ -2,6 +2,7 @@ import type {
   Credentials,
   Me,
   Message,
+  NewPassword,
   NewProduct,
   Order,
   PlaceOrder,
@@ -14,11 +15,14 @@ import type {
 
 export class ApiError extends Error {
   readonly status: number
+  /** Names the reason, where the frontend has to act on it. */
+  readonly code?: string
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -41,28 +45,28 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
     throw new ApiError(0, 'Could not reach the shop. Check your connection and try again.')
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await errorMessage(response))
+    const body = await response.json().catch(() => null)
+    throw new ApiError(response.status, errorMessage(response.status, body), body?.code)
   }
   return response
 }
 
-async function errorMessage(response: Response): Promise<string> {
-  if (response.status >= 500) {
+function errorMessage(status: number, body: { error?: unknown } | null): string {
+  if (status >= 500) {
     return 'This part of the shop is not responding. If it was just started, give it half a minute and try again.'
   }
-  if (response.status === 403) {
+  if (status === 403) {
     return 'Your account is not allowed to do that.'
   }
-  if (response.status === 404) {
+  if (status === 404) {
     return 'Not found.'
   }
   // The services explain a refusal as { error: "Unknown product 9" }. Spring's default error body also has an
   // "error" field, but it only repeats the HTTP status, so it is skipped.
-  const body = await response.json().catch(() => null)
   if (typeof body?.error === 'string' && !('status' in body)) {
     return body.error
   }
-  if (response.status === 401) {
+  if (status === 401) {
     return 'Log in to continue.'
   }
   return 'The shop did not accept that. Check what you entered and try again.'
@@ -84,6 +88,10 @@ export const api = {
       throw error
     }),
   signUp: (details: SignUp) => request<User>('/sign-up', sendJson('POST', details)),
+  verifyEmail: (token: string) => send('/api/verify-email', sendJson('POST', { token })),
+  resendVerification: (email: string) => send('/api/verify-email/resend', sendJson('POST', { email })),
+  forgotPassword: (email: string) => send('/api/forgot-password', sendJson('POST', { email })),
+  resetPassword: (details: NewPassword) => send('/api/reset-password', sendJson('POST', details)),
   /** Opens a session, kept in a cookie. The gateway expects a form here, not JSON. */
   logIn: ({ email, password }: Credentials) =>
     send('/api/login', { method: 'POST', body: new URLSearchParams({ username: email, password }) }),

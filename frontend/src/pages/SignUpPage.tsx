@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useSignUp } from '../api/queries'
 import { AccessPage } from '../components/AccessPage'
 import { Notice } from '../components/Notice'
+import { ResendVerification } from '../components/ResendVerification'
 import styles from '../components/UserForm.module.css'
 
 export function SignUpPage() {
@@ -17,6 +18,19 @@ export function SignUpPage() {
       email: String(data.get('email')).trim(),
       password: String(data.get('password')),
     })
+  }
+
+  if (signUp.isSuccess) {
+    const { email } = signUp.data
+    return (
+      <div className="empty">
+        <h1>Check your email</h1>
+        <p className="lead">
+          We sent a link to {email}. Open it to confirm your address, and then you can log in.
+        </p>
+        <ResendVerification email={email} />
+      </div>
+    )
   }
 
   return (
