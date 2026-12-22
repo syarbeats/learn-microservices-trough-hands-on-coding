@@ -1,0 +1,12 @@
+.messages {
+  max-width: 44rem;
+}
+
+.messages li {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.messages li p:last-child {
+  margin-top: 0.5rem;
+}
