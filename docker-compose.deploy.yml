@@ -6,6 +6,8 @@
 # Before a real deployment, replace the demo passwords (see env.example) and Vault dev mode.
 
 services:
+  frontend:
+    image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-frontend:${IMAGE_TAG:-latest}
   config-server:
     image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/shop-config-server:${IMAGE_TAG:-latest}
   discovery-server:

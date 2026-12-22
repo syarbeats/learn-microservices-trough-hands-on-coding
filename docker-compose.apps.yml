@@ -1,7 +1,7 @@
-# Runs the Spring Boot services in Docker on top of docker-compose.yml.
+# Runs the Spring Boot services and the React frontend in Docker on top of docker-compose.yml.
 #   ./mvnw package -DskipTests
 #   docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
-# Only the gateway (8080), Eureka (8761) and Config Server (8888) are published to the host;
+# Only the frontend (3000), gateway (8080), Eureka (8761) and Config Server (8888) are published to the host;
 # everything else is reached through the gateway.
 
 x-service: &service
@@ -31,6 +31,14 @@ x-health: &health
   start_period: 20s
 
 services:
+  frontend:
+    build: ./frontend
+    image: shop/frontend
+    restart: on-failure
+    ports: ["3000:8080"]
+    depends_on:
+      - api-gateway
+
   config-server:
     build: { context: ., args: { MODULE: config-server } }
     image: shop/config-server
