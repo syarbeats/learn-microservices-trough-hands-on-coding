@@ -10,6 +10,7 @@ A small online shop split into microservices, showing the usual Spring Cloud bui
 | Service registry & discovery | **Netflix Eureka** | `discovery-server/` |
 | Load balancing | **Spring Cloud LoadBalancer** (client side, round-robin) | `lb://` routes in the gateway, `@LoadBalanced RestClient` in order-service |
 | Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status` exchanges |
+| Web UI | **React** with TypeScript, built with **Vite**, served by nginx in Docker | `frontend/` |
 | Domain services | product, inventory, order, notification | one Postgres database per service |
 
 Versions: **Java 21, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Maven Central as of December 2026).
@@ -18,7 +19,8 @@ Versions: **Java 21, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Ma
 
 ```mermaid
 flowchart LR
-    client([Client]) --> gw[API Gateway :8080]
+    ui([React frontend :5173 / :3000]) -- /api --> gw
+    client([Other clients]) --> gw[API Gateway :8080]
 
     subgraph platform[Platform]
         cfg[Config Server :8888]
@@ -66,7 +68,8 @@ Services then register in **Eureka** and find each other by name (`product-servi
 
 | Service | Port | Notes |
 |---|---|---|
-| api-gateway | 8080 | the only port clients need |
+| frontend | 5173 (dev server) / 3000 (Docker) | the web shop; forwards `/api` to the gateway |
+| api-gateway | 8080 | the only backend port clients need |
 | config-server | 8888 | `GET /{service}/default` with header `X-Config-Token: root` |
 | discovery-server (Eureka) | 8761 | dashboard at http://localhost:8761 |
 | product-service | 8081 (+ 8091 for a 2nd instance) | `/products`, `/products/{id}`, `/products/config-info` |
@@ -79,18 +82,18 @@ Services then register in **Eureka** and find each other by name (`product-servi
 
 ## Running it
 
-Prerequisites: **JDK 21+**, **Docker Desktop** (also used by the tests), and Maven 3.9+ (or IntelliJ's bundled Maven).
+Prerequisites: **JDK 21+**, **Docker Desktop** (also used by the tests), Maven 3.9+ (or IntelliJ's bundled Maven), and **Node.js 22.22+** for the frontend.
 
 > The Maven wrapper (`mvnw` / `mvnw.cmd`) downloads Maven 3.9.11 on first use. If `.mvn/wrapper/` is missing, recreate it with `mvn -N wrapper:wrapper -Dmaven=3.9.11`, or use `mvn` directly.
 
 ### Option A: infrastructure in Docker, services on your machine (best for development)
 
-**One command:** starts the infrastructure, then each jar in dependency order (Config Server, Eureka, the domain services with two product-service instances, then the gateway), waiting for each to report healthy. It builds the jars first if they are missing. Logs go to `logs\<service>.log`.
+**One command:** starts the infrastructure, then each jar in dependency order (Config Server, Eureka, the domain services with two product-service instances, then the gateway) and the frontend dev server, waiting for each to report healthy. It builds the jars first if they are missing. Logs go to `logs\<service>.log`. Then open **http://localhost:5173**.
 
 ```powershell
-.\scripts\run-all.ps1            # Windows (add -Build to rebuild, -NoInfra, -SingleProduct)
+.\scripts\run-all.ps1            # Windows (add -Build to rebuild, -NoInfra, -NoFrontend, -SingleProduct)
 .\scripts\run-all.ps1 -Stop      # stop all services (infrastructure keeps running: docker compose down)
-bash scripts/run-all.sh           # macOS / Linux / Git Bash (--build, --no-infra, --single-product, --stop)
+bash scripts/run-all.sh           # macOS / Linux / Git Bash (--build, --no-infra, --no-frontend, --single-product, --stop)
 ```
 
 If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\scripts\run-all.ps1`.
@@ -115,6 +118,11 @@ java -jar product-service\target\product-service.jar --server.port=8091   # 2nd 
 java -jar inventory-service\target\inventory-service.jar
 java -jar order-service\target\order-service.jar
 java -jar notification-service\target\notification-service.jar
+
+# 5. The frontend, on http://localhost:5173
+cd frontend
+npm ci
+npm run dev
 ```
 
 You can also run each `*Application` class from IntelliJ. Start config-server with the project root as working directory so it finds `config-repo/`.
@@ -126,11 +134,36 @@ You can also run each `*Application` class from IntelliJ. Start config-server wi
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
 ```
 
-This starts two product-service replicas. Only ports 8080, 8761 and 8888 (plus the infrastructure UIs) are published. Don't run Option A at the same time, because the ports clash.
+The shop is then at **http://localhost:3000**. This starts two product-service replicas. Only ports 3000, 8080, 8761 and 8888 (plus the infrastructure UIs) are published. Don't run Option A at the same time, because the ports clash.
 
 Stop with `docker compose -f docker-compose.yml -f docker-compose.apps.yml down` (add `-v` to wipe the databases).
 
-## Try it
+## The frontend
+
+`frontend/` is a single-page app that uses every route of the gateway:
+
+| Page | What it does | API |
+|---|---|---|
+| Shop | catalog with stock levels, add to cart | `GET /api/products`, `GET /api/inventory` |
+| Cart | change quantities, place the order | `POST /api/orders` |
+| Order | follows the order saga live: polls while the order is `PENDING` | `GET /api/orders/{id}` |
+| Orders | all orders, newest first | `GET /api/orders` |
+| Stock | set stock levels, add products | `PUT /api/inventory/{id}`, `POST /api/products` |
+| Messages | the e-mails notification-service "sent" | `GET /api/notifications` |
+
+To see a rejected order, put 5 headsets in the cart: only 2 are in stock. The cart warns about it but still lets you order, because inventory-service makes the decision.
+
+The browser only talks to the origin that served the page, so the gateway needs no CORS configuration: the Vite dev server (`vite.config.ts`) and nginx (`nginx.conf.template`) both forward `/api` to the gateway. Set `GATEWAY_URL` to point either of them somewhere else.
+
+```bash
+cd frontend
+npm run dev      # dev server with hot reload
+npm test         # component tests against a fake gateway (Vitest, Testing Library, MSW)
+npm run lint
+npm run build    # type check and production build into dist/
+```
+
+## Try it with curl
 
 Give it ~30 seconds after start-up so every service has registered in Eureka. On Windows PowerShell use `curl.exe` (plain `curl` is an alias for `Invoke-WebRequest`); for the JSON bodies, Git Bash or WSL is easier.
 
@@ -185,6 +218,7 @@ mvn test -pl order-service      # one service
 | api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404 |
 | config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
 | discovery-server | | starts and reports healthy |
+| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock |
 
 How the tests stay independent of the platform:
 
@@ -199,7 +233,7 @@ How the tests stay independent of the platform:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
-EXPECT_INSTANCES=2 bash scripts/smoke-test.sh
+EXPECT_INSTANCES=2 FRONTEND=http://localhost:3000 bash scripts/smoke-test.sh
 ```
 
 ## CI/CD
@@ -209,8 +243,9 @@ The pipeline is a GitHub Actions workflow in **`.github/workflows/ci.yml`**.
 | Stage | Runs on | What it does |
 |---|---|---|
 | **build** | every push and PR | `mvn verify`: all unit and integration tests. Uploads test reports and the jars. |
-| **smoke-test** | after build | Starts the whole stack with Docker Compose (two product-service replicas) and runs `scripts/smoke-test.sh`. Dumps all logs on failure. |
-| **publish** | pushes to `main` and `v*` tags | Builds one image per service and pushes it to GitHub Container Registry as `ghcr.io/<owner>/shop-<service>`, tagged `sha-<commit>`, plus `latest` on main and `1.2.3` for tag `v1.2.3`. Uses the built-in `GITHUB_TOKEN`, so no setup is needed. |
+| **frontend** | every push and PR, next to build | Lints, tests and builds the React app. |
+| **smoke-test** | after build and frontend | Starts the whole stack with Docker Compose (two product-service replicas) and runs `scripts/smoke-test.sh`. Dumps all logs on failure. |
+| **publish** | pushes to `main` and `v*` tags | Builds one image per service and one for the frontend, and pushes them to GitHub Container Registry as `ghcr.io/<owner>/shop-<service>`, tagged `sha-<commit>`, plus `latest` on main and `1.2.3` for tag `v1.2.3`. Uses the built-in `GITHUB_TOKEN`, so no setup is needed. |
 | **deploy** | `main`, only when `DEPLOY_HOST` is set | Copies the compose files to a Docker host over SSH, pulls the new images with `docker-compose.deploy.yml`, restarts, then runs the smoke test against that host. |
 
 To switch on **deploy**, in the GitHub repository go to Settings, then Secrets and variables, then Actions, and add:
@@ -256,16 +291,17 @@ The main design decisions, and the alternatives:
 .
 ├── pom.xml                    parent POM (Boot + Spring Cloud BOM)
 ├── docker-compose.yml         Vault, vault-init, Postgres, RabbitMQ
-├── docker-compose.apps.yml    all Spring Boot services in Docker
+├── docker-compose.apps.yml    all Spring Boot services and the frontend in Docker
 ├── docker-compose.deploy.yml  servers: use images from the registry instead of building
 ├── .github/workflows/ci.yml   CI/CD pipeline
-├── scripts/run-all.ps1|.sh    start/stop all jars in dependency order
+├── scripts/run-all.ps1|.sh    start/stop everything in dependency order
 ├── scripts/smoke-test.sh      end-to-end check through the gateway
-├── Dockerfile                 one image recipe for every module (--build-arg MODULE=...)
+├── Dockerfile                 one image recipe for every Java module (--build-arg MODULE=...)
 ├── env.example                optional overrides for the demo credentials (copy to .env)
 ├── config-repo/               configuration served by the Config Server
 ├── infra/vault/init.sh        writes secrets into Vault
 ├── infra/postgres/            creates one database + user per service
+├── frontend/                  React web UI (own Dockerfile and nginx config)
 ├── config-server/
 ├── discovery-server/
 ├── api-gateway/
