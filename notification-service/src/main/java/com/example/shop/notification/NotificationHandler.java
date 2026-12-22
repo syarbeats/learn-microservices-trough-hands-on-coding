@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.function.Consumer;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Pretends to e-mail the customer when an order is confirmed or rejected. The mail provider
  * API key is a secret served from Vault (secret/notification-service) via the Config Server.
  */
+@Tag(name = "Notifications")
 @Configuration
 @RestController
 public class NotificationHandler {
@@ -49,6 +53,7 @@ public class NotificationHandler {
         };
     }
 
+    @Operation(summary = "List the last 50 e-mails, newest first")
     @GetMapping("/notifications")
     public List<Notification> recent() {
         return Collections.unmodifiableList(new ArrayList<>(sent));

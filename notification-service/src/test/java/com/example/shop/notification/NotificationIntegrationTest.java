@@ -54,4 +54,20 @@ class NotificationIntegrationTest {
                 .andExpect(jsonPath("$[0].subject").value("Order #8 rejected"))
                 .andExpect(jsonPath("$[0].body").value(containsString("Insufficient stock")));
     }
+
+    @Test
+    void servesApiDocsAndSwaggerUi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Notification Service"))
+                .andExpect(jsonPath("$.servers[0].url").value("http://localhost"))
+                .andExpect(jsonPath("$.paths['/notifications'].get.summary").exists());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void apiDocsUseTheGatewayPrefixWhenForwarded() throws Exception {
+        mvc.perform(get("/v3/api-docs").header("X-Api-Prefix", "/api"))
+                .andExpect(jsonPath("$.servers[0].url").value("/api"));
+    }
 }
