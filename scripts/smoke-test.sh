@@ -34,6 +34,14 @@ if [[ -n "${FRONTEND:-}" ]]; then
   pass "frontend served, and connected to the gateway"
 fi
 
+# --- API docs
+curl -fsL "$GATEWAY/swagger-ui.html" | grep -q 'swagger-ui' || fail "Swagger UI not served by the gateway"
+for service in product inventory order notification; do
+  docs=$(curl -fs "$GATEWAY/api-docs/$service-service") || fail "no API docs for $service-service"
+  echo "$docs" | grep -q '"url":"/api"' || fail "$service-service docs do not point at the gateway"
+done
+pass "Swagger UI with the API docs of every service"
+
 # --- catalog + config + secrets
 curl -fs "$API/products/1" | grep -q '"sku":"KB-001"' || fail "product 1 not seeded"
 pass "catalog seeded"
