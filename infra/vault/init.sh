@@ -22,6 +22,10 @@ vault kv put secret/order-service \
   spring.datasource.username="order_user" \
   spring.datasource.password="$ORDER_DB_PASSWORD"
 
+vault kv put secret/user-service \
+  spring.datasource.username="user_user" \
+  spring.datasource.password="$USER_DB_PASSWORD"
+
 vault kv put secret/notification-service \
   notification.mail.api-key="$MAIL_API_KEY"
 

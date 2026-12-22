@@ -17,5 +17,6 @@ create_db() {
 create_db productdb   product_user   "$PRODUCT_DB_PASSWORD"
 create_db inventorydb inventory_user "$INVENTORY_DB_PASSWORD"
 create_db orderdb     order_user     "$ORDER_DB_PASSWORD"
+create_db userdb      user_user      "$USER_DB_PASSWORD"
 
 echo "Databases ready."

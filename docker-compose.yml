@@ -34,6 +34,7 @@ services:
       PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product-pw-change-me}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-pw-change-me}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order-pw-change-me}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-user-pw-change-me}
       RABBITMQ_USER: ${RABBITMQ_USER:-shop}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit-pw-change-me}
       MAIL_API_KEY: ${MAIL_API_KEY:-sk-demo-mail-1234-abcd}
@@ -72,6 +73,7 @@ services:
       PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product-pw-change-me}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-pw-change-me}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order-pw-change-me}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-user-pw-change-me}
     volumes:
       - ./infra/postgres/init-databases.sh:/init-databases.sh:ro
     entrypoint: ["bash", "/init-databases.sh"]
