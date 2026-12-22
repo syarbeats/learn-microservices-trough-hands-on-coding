@@ -26,6 +26,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.example.shop.user.repository.UserRepository;
+
 /** Full application against a real Postgres started by Testcontainers (needs Docker). */
 @SpringBootTest
 @AutoConfigureMockMvc

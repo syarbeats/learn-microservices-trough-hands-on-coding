@@ -18,6 +18,8 @@ import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 
+import com.example.shop.gateway.filter.RequestLoggingFilter;
+
 /**
  * Runs the gateway with the real routes from config-repo/api-gateway.yml. Eureka is replaced by
  * the "simple" discovery client, which points every service name at a tiny fake backend that

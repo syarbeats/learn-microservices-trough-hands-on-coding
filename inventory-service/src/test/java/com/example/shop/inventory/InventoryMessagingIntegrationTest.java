@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.example.shop.inventory.events.OrderPlacedEvent;
+import com.example.shop.inventory.repository.StockItemRepository;
 
 /**
  * Sends an {@code order.placed} message through the real function binding and checks the

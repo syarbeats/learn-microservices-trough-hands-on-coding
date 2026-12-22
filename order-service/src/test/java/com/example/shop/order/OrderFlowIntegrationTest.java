@@ -33,6 +33,8 @@ import com.example.shop.order.client.ProductClient;
 import com.example.shop.order.client.ProductClient.ProductDto;
 import com.example.shop.order.client.ProductClient.UnknownProductException;
 import com.example.shop.order.events.StockResultEvent;
+import com.example.shop.order.model.OrderStatus;
+import com.example.shop.order.repository.OrderRepository;
 
 /**
  * The whole order-service side of the saga: REST in, order.placed out, stock.result in,

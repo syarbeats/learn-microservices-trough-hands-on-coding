@@ -17,6 +17,8 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.shop.notification.events.OrderStatusEvent;
+
 /** order.status message in (test binder instead of RabbitMQ), notification visible over REST. */
 @SpringBootTest
 @AutoConfigureMockMvc
