@@ -16,6 +16,6 @@ spring:
   config:
     activate:
       on-profile: "!test"
-    # Everything else (DB url, Eureka) comes from config-repo/user-service.yml,
+    # Everything else (DB url, Eureka, RabbitMQ, bindings) comes from config-repo/user-service.yml,
     # and secrets come from Vault, both served by the Config Server.
     import: configserver:${CONFIG_SERVER_URL:http://localhost:8888}

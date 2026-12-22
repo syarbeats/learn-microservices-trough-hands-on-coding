@@ -1,4 +1,10 @@
 spring:
+  cloud:
+    stream:
+      bindings:
+        # Published with StreamBridge
+        accountEmail-out-0:
+          destination: account.email
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/userdb
     # username / password come from Vault: secret/user-service

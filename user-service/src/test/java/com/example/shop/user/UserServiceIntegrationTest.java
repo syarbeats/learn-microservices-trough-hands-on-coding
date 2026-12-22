@@ -8,17 +8,27 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.cloud.stream.binder.test.EnableTestBinder;
+import org.springframework.cloud.stream.binder.test.OutputDestination;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.Message;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -27,11 +37,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.example.shop.user.model.EmailPurpose;
+import com.example.shop.user.repository.EmailTokenRepository;
 import com.example.shop.user.repository.UserRepository;
 
-/** Full application against a real Postgres started by Testcontainers (needs Docker). */
+/** Full application against a real Postgres (Testcontainers, needs Docker); the test binder replaces RabbitMQ. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@EnableTestBinder
 @ActiveProfiles("test")
 @Testcontainers
 class UserServiceIntegrationTest {
@@ -44,6 +57,17 @@ class UserServiceIntegrationTest {
     MockMvc mvc;
     @Autowired
     UserRepository users;
+    @Autowired
+    EmailTokenRepository tokens;
+    @Autowired
+    OutputDestination output;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @BeforeEach
+    void forgetEarlierEmails() {
+        output.clear();
+    }
 
     @Test
     void seedsAnAdminAndCustomers() throws Exception {
@@ -132,6 +156,138 @@ class UserServiceIntegrationTest {
         googleSignIn("g-fajar", "fajar@gmail.com").andExpect(status().isOk());
 
         passwordSignIn("fajar@gmail.com", "squatter-1").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theEmailedLinkVerifiesTheAddressOnce() throws Exception {
+        signUp("gita@example.com", "gita-secret").andExpect(jsonPath("$.emailVerified").value(false));
+        String token = emailedToken("VERIFY_EMAIL", "gita@example.com");
+        passwordSignIn("gita@example.com", "gita-secret").andExpect(jsonPath("$.emailVerified").value(false));
+
+        send("/verify-email", "token", "x" + token).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("This link has expired or was already used. Ask for a new one."));
+        send("/verify-email", "token", token).andExpect(status().isNoContent());
+        passwordSignIn("gita@example.com", "gita-secret").andExpect(jsonPath("$.emailVerified").value(true));
+        send("/verify-email", "token", token).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aNewVerificationLinkReplacesTheOldOneButNotWithinAMinute() throws Exception {
+        signUp("hadi@example.com", "hadi-secret").andExpect(status().isCreated());
+        String first = emailedToken("VERIFY_EMAIL", "hadi@example.com");
+
+        send("/verify-email/resend", "email", "Hadi@Example.com").andExpect(status().isAccepted());
+        assertNoEmail();
+
+        age("hadi@example.com", EmailPurpose.VERIFY_EMAIL, Duration.ofMinutes(2));
+        send("/verify-email/resend", "email", "Hadi@Example.com").andExpect(status().isAccepted());
+        String second = emailedToken("VERIFY_EMAIL", "hadi@example.com");
+
+        send("/verify-email", "token", first).andExpect(status().isBadRequest());
+        send("/verify-email", "token", second).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void theResetLinkSetsANewPasswordOnceAndVerifiesTheAddress() throws Exception {
+        signUp("indra@example.com", "old-secret").andExpect(status().isCreated());
+        String verification = emailedToken("VERIFY_EMAIL", "indra@example.com");
+        send("/forgot-password", "email", "indra@example.com").andExpect(status().isAccepted());
+        String token = emailedToken("RESET_PASSWORD", "indra@example.com");
+        assertThat(tokens.findByTokenHash(token)).as("only a hash is stored").isEmpty();
+
+        resetPassword(token, "short").andExpect(status().isBadRequest());
+        resetPassword(verification, "new-secret").andExpect(status().isBadRequest());
+        send("/verify-email", "token", token).andExpect(status().isBadRequest());
+        resetPassword(token, "new-secret").andExpect(status().isOk())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        passwordSignIn("indra@example.com", "old-secret").andExpect(status().isUnauthorized());
+        passwordSignIn("indra@example.com", "new-secret").andExpect(jsonPath("$.emailVerified").value(true));
+        resetPassword(token, "other-secret").andExpect(status().isBadRequest());
+        send("/verify-email", "token", verification).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anExpiredResetLinkDoesNotWork() throws Exception {
+        signUp("joko@example.com", "joko-secret").andExpect(status().isCreated());
+        output.clear();
+        send("/forgot-password", "email", "joko@example.com");
+        String token = emailedToken("RESET_PASSWORD", "joko@example.com");
+        age("joko@example.com", EmailPurpose.RESET_PASSWORD, Duration.ofMinutes(61));
+
+        resetPassword(token, "new-secret").andExpect(status().isBadRequest());
+        passwordSignIn("joko@example.com", "joko-secret").andExpect(status().isOk());
+    }
+
+    @Test
+    void aUserWithoutAPasswordCanChooseOneWithAResetLink() throws Exception {
+        create("kiki@example.com", "CUSTOMER");
+        send("/forgot-password", "email", "kiki@example.com").andExpect(status().isAccepted());
+
+        resetPassword(emailedToken("RESET_PASSWORD", "kiki@example.com"), "kiki-secret").andExpect(status().isOk());
+
+        passwordSignIn("kiki@example.com", "kiki-secret").andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    @Test
+    void anUnknownAddressGetsTheSameAnswerButNoEmail() throws Exception {
+        send("/forgot-password", "email", "nobody@example.com").andExpect(status().isAccepted());
+        send("/verify-email/resend", "email", "nobody@example.com").andExpect(status().isAccepted());
+        assertNoEmail();
+    }
+
+    @Test
+    void simultaneousRequestsSendOneEmailAndUseALinkOnce() throws Exception {
+        create("lina@example.com", "CUSTOMER");
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            Callable<Integer> forgot = () -> send("/forgot-password", "email", "lina@example.com")
+                    .andReturn().getResponse().getStatus();
+            for (Future<Integer> result : pool.invokeAll(Collections.nCopies(4, forgot))) {
+                assertThat(result.get()).isEqualTo(202);
+            }
+            String token = emailedToken("RESET_PASSWORD", "lina@example.com");
+            assertNoEmail();
+
+            Callable<Integer> reset = () -> resetPassword(token, "lina-secret").andReturn().getResponse().getStatus();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : pool.invokeAll(Collections.nCopies(4, reset))) {
+                statuses.add(result.get());
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(200, 400, 400, 400);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private ResultActions send(String path, String field, String value) throws Exception {
+        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
+                {"%s":"%s"}""".formatted(field, value)));
+    }
+
+    private ResultActions resetPassword(String token, String password) throws Exception {
+        return mvc.perform(post("/internal/password-reset").contentType(MediaType.APPLICATION_JSON).content("""
+                {"token":"%s","password":"%s"}""".formatted(token, password)));
+    }
+
+    /** The token in the next email, which notification-service would send as a link. */
+    private String emailedToken(String purpose, String email) {
+        Message<byte[]> message = output.receive(1000, "account.email");
+        assertThat(message).as("email").isNotNull();
+        String event = new String(message.getPayload(), StandardCharsets.UTF_8);
+        assertThat(event).contains("\"purpose\":\"" + purpose + "\"").contains("\"email\":\"" + email + "\"");
+        return event.replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
+    }
+
+    private void assertNoEmail() {
+        assertThat(output.receive(100, "account.email")).isNull();
+    }
+
+    /** Makes a link older than it is. */
+    private void age(String email, EmailPurpose purpose, Duration by) {
+        jdbc.update("UPDATE email_tokens SET issued_at = issued_at - make_interval(secs => ?) WHERE purpose = ?"
+                        + " AND user_id = (SELECT id FROM users WHERE email = ?)",
+                (double) by.toSeconds(), purpose.name(), email);
     }
 
     private ResultActions signUp(String email, String password) throws Exception {

@@ -32,7 +32,8 @@ public class SignUpController {
     }
 
     @Operation(summary = "Open a customer account with a password",
-            description = "Open to everyone. It does not sign the new user in.")
+            description = "Open to everyone. Sends an email with a link that verifies the address. "
+                    + "The new user can log in after that.")
     @ApiResponse(responseCode = "201", description = "The new customer", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Invalid email, missing name, or a password under 8 characters",
             content = @Content)
