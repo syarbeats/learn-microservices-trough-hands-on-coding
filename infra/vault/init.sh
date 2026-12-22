@@ -10,6 +10,10 @@ vault kv put secret/application \
   spring.rabbitmq.password="$RABBITMQ_PASSWORD" \
   demo.shared-secret="shared-secret-from-vault-42"
 
+vault kv put secret/api-gateway \
+  spring.security.oauth2.client.registration.google.client-id="$GOOGLE_CLIENT_ID" \
+  spring.security.oauth2.client.registration.google.client-secret="$GOOGLE_CLIENT_SECRET"
+
 vault kv put secret/product-service \
   spring.datasource.username="product_user" \
   spring.datasource.password="$PRODUCT_DB_PASSWORD"
@@ -21,6 +25,10 @@ vault kv put secret/inventory-service \
 vault kv put secret/order-service \
   spring.datasource.username="order_user" \
   spring.datasource.password="$ORDER_DB_PASSWORD"
+
+vault kv put secret/user-service \
+  spring.datasource.username="user_user" \
+  spring.datasource.password="$USER_DB_PASSWORD"
 
 vault kv put secret/notification-service \
   notification.mail.api-key="$MAIL_API_KEY"

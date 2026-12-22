@@ -18,11 +18,10 @@ test('places an order, empties the cart and shows the order', async () => {
 
   await userEvent.click(await screen.findByRole('button', { name: 'One more Headset' }))
   expect(screen.getAllByText('$238.00')).toHaveLength(2) // line and cart total
-  await userEvent.type(screen.getByLabelText('Email'), 'ana@example.com')
   await userEvent.click(screen.getByRole('button', { name: 'Place order' }))
 
   expect(await screen.findByRole('heading', { name: 'Order #7' })).toBeInTheDocument()
-  expect(sent).toEqual({ customerEmail: 'ana@example.com', items: [{ productId: 4, quantity: 2 }] })
+  expect(sent).toEqual({ items: [{ productId: 4, quantity: 2 }] })
   expect(screen.getByRole('link', { name: 'Cart, 0 items' })).toBeInTheDocument()
 })
 
@@ -31,8 +30,7 @@ test('keeps the cart when the order fails', async () => {
   saveCart([{ productId: 4, quantity: 1 }])
   renderApp('/cart')
 
-  await userEvent.type(await screen.findByLabelText('Email'), 'ana@example.com')
-  await userEvent.click(screen.getByRole('button', { name: 'Place order' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Place order' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('not responding')
   expect(screen.getByRole('heading', { name: 'Headset' })).toBeInTheDocument()
@@ -42,4 +40,15 @@ test('warns when there is less stock than ordered', async () => {
   saveCart([{ productId: 4, quantity: 5 }])
   renderApp('/cart')
   expect(await screen.findByText(/Only 2 left, so this order would be declined/)).toBeInTheDocument()
+})
+
+test('asks for sign-in before ordering', async () => {
+  server.use(http.get('/api/me', () => new HttpResponse(null, { status: 401 })))
+  saveCart([{ productId: 4, quantity: 1 }])
+  renderApp('/cart')
+  expect(await screen.findByRole('link', { name: 'Sign in with Google to order' })).toHaveAttribute(
+    'href',
+    '/oauth2/authorization/google',
+  )
+  expect(screen.queryByRole('button', { name: 'Place order' })).not.toBeInTheDocument()
 })

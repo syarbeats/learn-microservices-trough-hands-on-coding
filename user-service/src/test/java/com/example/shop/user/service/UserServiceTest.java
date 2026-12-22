@@ -1,0 +1,118 @@
+package com.example.shop.user.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.example.shop.user.dto.UserRequest;
+import com.example.shop.user.model.User;
+import com.example.shop.user.model.UserRole;
+import com.example.shop.user.model.UserStatus;
+import com.example.shop.user.repository.UserRepository;
+import com.example.shop.user.service.UserService.UnknownUserException;
+import com.example.shop.user.service.UserService.UserConflictException;
+
+/** Unit test of the account rules with the repository mocked. */
+@ExtendWith(MockitoExtension.class)
+class UserServiceTest {
+
+    @Mock
+    UserRepository users;
+
+    UserService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new UserService(users);
+    }
+
+    @Test
+    void newUsersAreActiveAndTheirEmailIsLowerCase() {
+        when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+
+        User user = service.create(new UserRequest("Cara@Example.com", " Cara Lim ", UserRole.CUSTOMER));
+
+        assertThat(user.getEmail()).isEqualTo("cara@example.com");
+        assertThat(user.getFullName()).isEqualTo("Cara Lim");
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    void aDuplicateEmailIsAConflict() {
+        when(users.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("unique constraint"));
+
+        assertThatThrownBy(() -> service.create(new UserRequest("ana@example.com", "Ana", UserRole.CUSTOMER)))
+                .isInstanceOf(UserConflictException.class)
+                .hasMessage("Another user already has the email ana@example.com");
+    }
+
+    @Test
+    void theOnlyActiveAdminCannotBeDeactivatedOrDemoted() {
+        User admin = existing(1L, UserRole.ADMIN);
+        activeAdmins(admin);
+
+        assertThatThrownBy(() -> service.deactivate(1L)).isInstanceOf(UserConflictException.class);
+        assertThatThrownBy(() -> service.update(1L, new UserRequest("a@example.com", "A", UserRole.CUSTOMER)))
+                .isInstanceOf(UserConflictException.class);
+
+        assertThat(admin.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(admin.getRole()).isEqualTo(UserRole.ADMIN);
+        verify(users, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void anAdminCanBeDeactivatedWhileAnotherOneIsActive() {
+        User admin = existing(1L, UserRole.ADMIN);
+        activeAdmins(admin, user(2L, UserRole.ADMIN));
+
+        assertThat(service.deactivate(1L).getStatus()).isEqualTo(UserStatus.DEACTIVATED);
+    }
+
+    @Test
+    void aCustomerCanBeDeactivatedAndActivatedAgain() {
+        existing(5L, UserRole.CUSTOMER);
+        activeAdmins(user(1L, UserRole.ADMIN));
+
+        assertThat(service.deactivate(5L).getStatus()).isEqualTo(UserStatus.DEACTIVATED);
+        assertThat(service.activate(5L).getStatus()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    void anUnknownUserIsReported() {
+        when(users.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deactivate(99L))
+                .isInstanceOf(UnknownUserException.class)
+                .hasMessage("Unknown user 99");
+    }
+
+    private User existing(Long id, UserRole role) {
+        User user = user(id, role);
+        when(users.findById(id)).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private void activeAdmins(User... admins) {
+        when(users.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE)).thenReturn(List.of(admins));
+    }
+
+    private static User user(Long id, UserRole role) {
+        User user = new User("user" + id + "@example.com", "User " + id, role);
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+}

@@ -1,4 +1,12 @@
 spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            # client-id / client-secret come from Vault: secret/api-gateway
+            scope: openid,email,profile
+            redirect-uri: "${SHOP_URL:http://localhost:5173}/login/oauth2/code/google"
   cloud:
     gateway:
       server:
@@ -34,6 +42,12 @@ spring:
                 - Path=/api/notifications/**
               filters:
                 - StripPrefix=1
+            - id: user-service
+              uri: lb://user-service
+              predicates:
+                - Path=/api/users/**
+              filters:
+                - StripPrefix=1
             # OpenAPI documents of the services, shown together in the gateway's Swagger UI.
             # X-Api-Prefix tells the service that its API is under /api here. (The gateway drops
             # X-Forwarded-* headers unless trusted-proxies is set, so it has its own name.)
@@ -65,10 +79,19 @@ spring:
               filters:
                 - SetPath=/v3/api-docs
                 - SetRequestHeader=X-Api-Prefix, /api
+            - id: user-service-docs
+              uri: lb://user-service
+              predicates:
+                - Path=/api-docs/user-service
+              filters:
+                - SetPath=/v3/api-docs
+                - SetRequestHeader=X-Api-Prefix, /api
 
 # One Swagger UI for all services: http://localhost:8080/swagger-ui.html
 springdoc:
   swagger-ui:
+    csrf:
+      enabled: true          # "Try it out" sends the CSRF header too
     urls:
       - name: product-service
         url: /api-docs/product-service
@@ -78,6 +101,8 @@ springdoc:
         url: /api-docs/order-service
       - name: notification-service
         url: /api-docs/notification-service
+      - name: user-service
+        url: /api-docs/user-service
 
 management:
   endpoints:

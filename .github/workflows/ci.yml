@@ -123,6 +123,7 @@ jobs:
           - inventory-service
           - order-service
           - notification-service
+          - user-service
           - frontend
     steps:
       - uses: actions/checkout@v7

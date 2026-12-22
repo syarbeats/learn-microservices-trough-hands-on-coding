@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Order: infrastructure (docker compose) -> config-server -> discovery-server
-         -> product (x2), inventory, order, notification -> api-gateway
+         -> product (x2), inventory, order, notification, user -> api-gateway
          -> frontend dev server.
   Each service runs in the background; output goes to logs\<service>.log.
 
@@ -33,7 +33,7 @@ $pidFile = Join-Path $logDir 'pids.txt'
 $onWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
 
 $modules = 'config-server', 'discovery-server', 'product-service', 'inventory-service',
-           'order-service', 'notification-service', 'api-gateway'
+           'order-service', 'notification-service', 'user-service', 'api-gateway'
 
 # Java processes that run one of this project's jars. The recorded pids are not enough on Windows:
 # "java" on the PATH can be a launcher that starts the real JVM as a child process. Stopping only
@@ -229,6 +229,7 @@ try {
     Start-Jar 'inventory-service' 'inventory-service' 8083
     Start-Jar 'order-service' 'order-service' 8082
     Start-Jar 'notification-service' 'notification-service' 8084
+    Start-Jar 'user-service' 'user-service' 8085
     Wait-Healthy @($started.Keys | Where-Object { $_ -notin 'config-server', 'discovery-server' })
 
     Write-Host "5/$steps API Gateway"

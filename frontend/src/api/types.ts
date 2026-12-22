@@ -35,9 +35,25 @@ export interface Order {
 }
 
 export interface PlaceOrder {
-  customerEmail: string
   items: { productId: number; quantity: number }[]
 }
+
+export type UserRole = 'CUSTOMER' | 'ADMIN'
+export type UserStatus = 'ACTIVE' | 'DEACTIVATED'
+
+export interface User {
+  id: number
+  email: string
+  fullName: string
+  role: UserRole
+  status: UserStatus
+  createdAt: string
+}
+
+/** The signed-in user, from /api/me. */
+export type Me = Omit<User, 'createdAt'>
+
+export type UserDetails = Pick<User, 'email' | 'fullName' | 'role'>
 
 export interface Message {
   to: string

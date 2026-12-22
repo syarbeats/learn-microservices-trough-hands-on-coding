@@ -49,6 +49,8 @@
   }
 
   .nav {
+    flex-wrap: wrap;
+    gap: 0.25rem 1.125rem;
     order: 1;
     width: 100%;
   }

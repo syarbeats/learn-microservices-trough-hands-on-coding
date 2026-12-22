@@ -1,0 +1,9 @@
+.form {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 28rem;
+}
+
+.form button {
+  justify-self: start;
+}

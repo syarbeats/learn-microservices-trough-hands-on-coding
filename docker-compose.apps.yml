@@ -11,14 +11,15 @@ x-service: &service
     EUREKA_URL: http://discovery-server:8761/eureka
     POSTGRES_HOST: postgres
     RABBITMQ_HOST: rabbitmq
+    SHOP_URL: ${SHOP_URL:-http://localhost:3000}
     VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN:-root}
   depends_on:
     config-server:
       condition: service_healthy
     discovery-server:
       condition: service_healthy
-    postgres:
-      condition: service_healthy
+    postgres-init:
+      condition: service_completed_successfully
     rabbitmq:
       condition: service_healthy
     vault-init:
@@ -89,3 +90,8 @@ services:
     <<: *service
     build: { context: ., args: { MODULE: notification-service } }
     image: shop/notification-service
+
+  user-service:
+    <<: *service
+    build: { context: ., args: { MODULE: user-service } }
+    image: shop/user-service

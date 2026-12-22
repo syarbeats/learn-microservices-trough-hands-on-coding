@@ -1,0 +1,9 @@
+.ACTIVE {
+  composes: status from './OrderStatusLabel.module.css';
+  color: var(--good);
+}
+
+.DEACTIVATED {
+  composes: status from './OrderStatusLabel.module.css';
+  color: var(--ink-soft);
+}
