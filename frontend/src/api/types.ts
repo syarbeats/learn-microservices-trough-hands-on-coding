@@ -1,0 +1,47 @@
+// JSON shapes returned by the services behind the gateway.
+
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  description: string | null
+  price: number
+}
+
+export type NewProduct = Omit<Product, 'id'>
+
+export interface StockItem {
+  productId: number
+  quantity: number
+}
+
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED'
+
+export interface OrderLine {
+  productId: number
+  productName: string
+  unitPrice: number
+  quantity: number
+}
+
+export interface Order {
+  id: number
+  customerEmail: string
+  status: OrderStatus
+  statusReason: string | null
+  total: number
+  createdAt: string
+  lines: OrderLine[]
+}
+
+export interface PlaceOrder {
+  customerEmail: string
+  items: { productId: number; quantity: number }[]
+}
+
+export interface Message {
+  to: string
+  subject: string
+  body: string
+  sentAt: string
+}
