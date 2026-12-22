@@ -16,8 +16,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.example.shop.user.dto.PasswordSignIn;
+import com.example.shop.user.dto.SignUpRequest;
 import com.example.shop.user.dto.UserRequest;
 import com.example.shop.user.model.User;
 import com.example.shop.user.model.UserRole;
@@ -32,12 +35,14 @@ class UserServiceTest {
 
     @Mock
     UserRepository users;
+    @Mock
+    PasswordEncoder passwordEncoder;
 
     UserService service;
 
     @BeforeEach
     void setUp() {
-        service = new UserService(users);
+        service = new UserService(users, passwordEncoder);
     }
 
     @Test
@@ -58,6 +63,27 @@ class UserServiceTest {
         assertThatThrownBy(() -> service.create(new UserRequest("ana@example.com", "Ana", UserRole.CUSTOMER)))
                 .isInstanceOf(UserConflictException.class)
                 .hasMessage("Another user already has the email ana@example.com");
+    }
+
+    @Test
+    void whoeverSignsUpIsACustomerWithAHashedPassword() {
+        when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        when(passwordEncoder.encode("secret-123")).thenReturn("hash");
+
+        User user = service.signUp(new SignUpRequest("Dewi@Example.com", " Dewi ", "secret-123"));
+
+        assertThat(user.getEmail()).isEqualTo("dewi@example.com");
+        assertThat(user.getRole()).isEqualTo(UserRole.CUSTOMER);
+        assertThat(user.getPasswordHash()).isEqualTo("hash");
+    }
+
+    @Test
+    void anAccountWithoutAPasswordNeverMatches() {
+        when(users.findByEmail("ana@example.com"))
+                .thenReturn(Optional.of(new User("ana@example.com", "Ana", UserRole.CUSTOMER)));
+
+        assertThat(service.findByPassword(new PasswordSignIn("ana@example.com", ""))).isEmpty();
+        verify(passwordEncoder, never()).matches(any(), any());
     }
 
     @Test

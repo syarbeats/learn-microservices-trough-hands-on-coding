@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -90,7 +91,60 @@ class UserServiceIntegrationTest {
         googleSignIn("g-new", "dewi@gmail.com").andExpect(jsonPath("$.role").value("CUSTOMER"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions googleSignIn(String subject, String email) throws Exception {
+    @Test
+    void signsUpAndThenSignsInWithThePassword() throws Exception {
+        signUp("Eka@Example.com", "eka-secret-1")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("eka@example.com"))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        assertThat(users.findByEmail("eka@example.com").orElseThrow().getPasswordHash())
+                .startsWith("{pbkdf2").doesNotContain("eka-secret-1");
+        passwordSignIn("EKA@example.com", "eka-secret-1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("eka@example.com"));
+        passwordSignIn("eka@example.com", "eka-secret-2").andExpect(status().isUnauthorized());
+        passwordSignIn("nobody@example.com", "eka-secret-1").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void signUpCannotTakeOverAnExistingAccountOrChooseARole() throws Exception {
+        signUp("admin@example.com", "my-password").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("There is already an account with this email. Log in instead."));
+        passwordSignIn("admin@example.com", "my-password").andExpect(status().isUnauthorized());
+
+        mvc.perform(post("/sign-up").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"sly@example.com","fullName":"Sly","password":"sly-secret","role":"ADMIN"}"""))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"));
+    }
+
+    @Test
+    void rejectsInvalidSignUps() throws Exception {
+        signUp("not-an-email", "long-enough").andExpect(status().isBadRequest());
+        signUp("short@example.com", "1234567").andExpect(status().isBadRequest());
+        signUp("long@example.com", "x".repeat(129)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void googleSignInRemovesAPasswordSetBySomeoneElse() throws Exception {
+        signUp("fajar@gmail.com", "squatter-1").andExpect(status().isCreated());
+
+        googleSignIn("g-fajar", "fajar@gmail.com").andExpect(status().isOk());
+
+        passwordSignIn("fajar@gmail.com", "squatter-1").andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions signUp(String email, String password) throws Exception {
+        return mvc.perform(post("/sign-up").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","fullName":"Test","password":"%s"}""".formatted(email, password)));
+    }
+
+    private ResultActions passwordSignIn(String email, String password) throws Exception {
+        return mvc.perform(post("/internal/password-sign-in").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","password":"%s"}""".formatted(email, password)));
+    }
+
+    private ResultActions googleSignIn(String subject, String email) throws Exception {
         return mvc.perform(post("/internal/google-sign-in").contentType(MediaType.APPLICATION_JSON).content("""
                 {"subject":"%s","email":"%s","fullName":"Test"}""".formatted(subject, email)));
     }

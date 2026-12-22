@@ -13,7 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A user account. It has no password: users sign in with Google. */
+/** A user account. Its owner signs in with a password or with Google, never both. */
 @Entity
 @Table(name = "users")
 public class User {
@@ -42,6 +42,10 @@ public class User {
     @Column(unique = true)
     private String googleSubject;
 
+    /** Empty for accounts that sign in with Google, or that an admin created. */
+    @JsonIgnore
+    private String passwordHash;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -66,8 +70,17 @@ public class User {
         this.status = UserStatus.DEACTIVATED;
     }
 
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    /**
+     * Also removes the password. Nobody checks the email address at sign-up, so the password may
+     * have been set by someone else, while Google has confirmed whose address it is.
+     */
     public void linkGoogle(String subject) {
         this.googleSubject = subject;
+        this.passwordHash = null;
     }
 
     public Long getId() { return id; }
@@ -76,5 +89,6 @@ public class User {
     public UserRole getRole() { return role; }
     public UserStatus getStatus() { return status; }
     public String getGoogleSubject() { return googleSubject; }
+    public String getPasswordHash() { return passwordHash; }
     public Instant getCreatedAt() { return createdAt; }
 }

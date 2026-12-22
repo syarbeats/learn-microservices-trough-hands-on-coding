@@ -7,10 +7,13 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.shop.user.dto.GoogleSignIn;
+import com.example.shop.user.dto.PasswordSignIn;
+import com.example.shop.user.dto.SignUpRequest;
 import com.example.shop.user.dto.UserRequest;
 import com.example.shop.user.model.User;
 import com.example.shop.user.model.UserRole;
@@ -27,9 +30,11 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository users) {
+    public UserService(UserRepository users, PasswordEncoder passwordEncoder) {
         this.users = users;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<User> findAll() {
@@ -45,6 +50,26 @@ public class UserService {
         User user = save(new User(normalize(request.email()), request.fullName().strip(), request.role()));
         log.info("User {} created as {}", user.getId(), user.getRole());
         return user;
+    }
+
+    /**
+     * Opens a customer account. An existing account never gets a password this way, because we
+     * can't tell whether the visitor owns that email address.
+     */
+    @Transactional
+    public User signUp(SignUpRequest request) {
+        User user = new User(normalize(request.email()), request.fullName().strip(), UserRole.CUSTOMER);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        save(user, "There is already an account with this email. Log in instead.");
+        log.info("User {} signed up", user.getId());
+        return user;
+    }
+
+    /** The account with this email and password. It can be deactivated, which is for the caller to check. */
+    public Optional<User> findByPassword(PasswordSignIn signIn) {
+        return users.findByEmail(normalize(signIn.email().strip()))
+                .filter(user -> user.getPasswordHash() != null
+                        && passwordEncoder.matches(signIn.password(), user.getPasswordHash()));
     }
 
     @Transactional
@@ -76,7 +101,7 @@ public class UserService {
 
     /**
      * The account of someone Google has just identified. The first sign-in links an account that
-     * has the same email, or creates a customer. After that only the Google id counts, because
+     * has the same email (and removes its password), or creates a customer. After that only the Google id counts, because
      * the email of a Google account can change.
      */
     @Transactional
@@ -100,10 +125,14 @@ public class UserService {
 
     /** Leaves duplicates to the unique constraint: checking first would miss a simultaneous request. */
     private User save(User user) {
+        return save(user, "Another user already has the email " + user.getEmail());
+    }
+
+    private User save(User user, String duplicateMessage) {
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            throw new UserConflictException("Another user already has the email " + user.getEmail());
+            throw new UserConflictException(duplicateMessage);
         }
     }
 
