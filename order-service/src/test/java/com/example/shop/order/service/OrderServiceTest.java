@@ -54,8 +54,8 @@ class OrderServiceTest {
         when(products.getProduct(1L)).thenReturn(new ProductDto(1L, "KB-001", "Keyboard", new BigDecimal("89.90")));
         when(orders.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        CustomerOrder order = service.placeOrder(new PlaceOrderRequest("ana@example.com",
-                List.of(new PlaceOrderRequest.Item(1L, 2))));
+        CustomerOrder order = service.placeOrder("ana@example.com",
+                new PlaceOrderRequest(List.of(new PlaceOrderRequest.Item(1L, 2))));
 
         assertThat(order.getTotal()).isEqualByComparingTo("179.80");
         assertThat(order.getLines()).singleElement()

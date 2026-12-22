@@ -24,6 +24,19 @@ export function createQueryClient() {
   })
 }
 
+/** The signed-in user, or null when nobody is. */
+export function useMe() {
+  return useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
+}
+
+export function useSignOut() {
+  return useMutation({
+    mutationFn: api.signOut,
+    // A full page load also drops everything cached for this user.
+    onSuccess: () => window.location.assign('/'),
+  })
+}
+
 export function useProducts() {
   return useQuery({ queryKey: ['products'], queryFn: api.products, staleTime: 60_000 })
 }

@@ -81,6 +81,21 @@ class UserServiceIntegrationTest {
     }
 
     @Test
+    void googleSignInLinksByEmailOnceAndThenByGoogleId() throws Exception {
+        googleSignIn("g-ana", "Ana@example.com").andExpect(jsonPath("$.id").value(2));
+        googleSignIn("g-ana", "ana.new@gmail.com").andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.email").value("ana@example.com"))
+                .andExpect(jsonPath("$.googleSubject").doesNotExist());
+        googleSignIn("g-other", "ana@example.com").andExpect(status().isConflict());
+        googleSignIn("g-new", "dewi@gmail.com").andExpect(jsonPath("$.role").value("CUSTOMER"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions googleSignIn(String subject, String email) throws Exception {
+        return mvc.perform(post("/internal/google-sign-in").contentType(MediaType.APPLICATION_JSON).content("""
+                {"subject":"%s","email":"%s","fullName":"Test"}""".formatted(subject, email)));
+    }
+
+    @Test
     void anEmailBelongsToOneUserWhateverItsCase() throws Exception {
         mvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON)
                         .content(body("Ana@Example.com", "Another Ana", "CUSTOMER")))

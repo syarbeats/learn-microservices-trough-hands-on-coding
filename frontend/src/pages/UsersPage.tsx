@@ -16,7 +16,7 @@ export function UsersPage() {
       <div className="page-head">
         <h1>Users</h1>
         <p className="lead">
-          Customers and admins of the shop. There is no sign-in yet, so roles don’t restrict anything.
+          Customers and admins of the shop. A new role applies the next time that person signs in.
         </p>
       </div>
       {users.isPending && <p role="status">Loading users…</p>}

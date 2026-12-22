@@ -4,7 +4,14 @@ import { defineConfig } from 'vitest/config'
 // The browser only ever talks to its own origin. In development Vite forwards /api to the
 // gateway; in Docker nginx does the same (see nginx.conf.template), so no CORS setup is needed.
 const gateway = process.env.GATEWAY_URL ?? 'http://localhost:8080'
-const proxy = { '/api': { target: gateway, changeOrigin: true } }
+const toGateway = { target: gateway, changeOrigin: true }
+const proxy = {
+  '/api': toGateway,
+  // Google sign-in: start, return from Google, and sign out
+  '/oauth2': toGateway,
+  '/login/oauth2': toGateway,
+  '/logout': toGateway,
+}
 
 export default defineConfig({
   plugins: [react()],

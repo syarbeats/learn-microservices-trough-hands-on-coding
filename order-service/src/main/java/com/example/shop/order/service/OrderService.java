@@ -48,12 +48,16 @@ public class OrderService {
         return orders.findAll();
     }
 
+    public List<CustomerOrder> findByCustomerEmail(String email) {
+        return orders.findByCustomerEmail(email);
+    }
+
     public Optional<CustomerOrder> findById(Long id) {
         return orders.findById(id);
     }
 
     @Transactional
-    public CustomerOrder placeOrder(PlaceOrderRequest request) {
+    public CustomerOrder placeOrder(String customerEmail, PlaceOrderRequest request) {
         List<OrderLine> lines = request.items().stream()
                 .map(item -> {
                     ProductClient.ProductDto product = productClient.getProduct(item.productId());
@@ -61,7 +65,7 @@ public class OrderService {
                 })
                 .toList();
 
-        CustomerOrder order = orders.save(new CustomerOrder(request.customerEmail(), lines));
+        CustomerOrder order = orders.save(new CustomerOrder(customerEmail, lines));
 
         // Simplification: in production use a transactional outbox so the DB write and the
         // message can't get out of sync if the broker is down.

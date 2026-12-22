@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../test/server'
 import { api } from './client'
 
-const anOrder = { customerEmail: 'ana@example.com', items: [{ productId: 9, quantity: 1 }] }
+const anOrder = { items: [{ productId: 9, quantity: 1 }] }
 
 test('passes on the reason order-service gives', async () => {
   server.use(
@@ -34,4 +34,17 @@ test('explains a service that is not up yet', async () => {
 test('reports a network failure', async () => {
   server.use(http.get('/api/products', () => HttpResponse.error()))
   await expect(api.products()).rejects.toMatchObject({ status: 0 })
+})
+
+test('sends the CSRF token with changes', async () => {
+  document.cookie = 'XSRF-TOKEN=abc-123'
+  let token: string | null = null
+  server.use(
+    http.post('/api/orders', ({ request }) => {
+      token = request.headers.get('X-XSRF-TOKEN')
+      return HttpResponse.json({}, { status: 202 })
+    }),
+  )
+  await api.placeOrder(anOrder)
+  expect(token).toBe('abc-123')
 })

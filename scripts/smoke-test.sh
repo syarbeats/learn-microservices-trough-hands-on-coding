@@ -19,14 +19,11 @@ field() { sed -n "s/.*\"$1\":\"\{0,1\}\([^\",}]*\).*/\1/p" | head -1; }
 echo "Waiting up to ${TIMEOUT}s for $GATEWAY ..."
 deadline=$((SECONDS + TIMEOUT))
 until curl -fs "$API/products" >/dev/null 2>&1 \
-   && curl -fs "$API/inventory" >/dev/null 2>&1 \
-   && curl -fs "$API/orders" >/dev/null 2>&1 \
-   && curl -fs "$API/notifications" >/dev/null 2>&1 \
-   && curl -fs "$API/users" >/dev/null 2>&1; do
+   && curl -fs "$API/inventory" >/dev/null 2>&1; do
   (( SECONDS < deadline )) || fail "services not reachable through the gateway after ${TIMEOUT}s"
   sleep 3
 done
-pass "all services reachable through the gateway"
+pass "public services reachable through the gateway"
 
 if [[ -n "${FRONTEND:-}" ]]; then
   curl -fs "$FRONTEND/" | grep -q '<div id="root">' || fail "frontend not served on $FRONTEND"
@@ -52,16 +49,14 @@ echo "$info" | grep -q 'Hello from config-repo' || fail "config-repo value missi
 echo "$info" | grep -q '"db user (Vault)":"product_user"' || fail "Vault secret missing: $info"
 pass "config from config-repo and secrets from Vault"
 
-# --- user accounts
-curl -fs "$API/users/1" | grep -q '"role":"ADMIN"' || fail "admin user not seeded"
-email="smoke-$(date +%s)-$RANDOM@example.com"
-new_user="{\"email\":\"$email\",\"fullName\":\"Smoke Test\",\"role\":\"CUSTOMER\"}"
-user_id=$(curl -fs -X POST "$API/users" -H 'Content-Type: application/json' -d "$new_user" | field id)
-[[ -n "$user_id" ]] || fail "user not created"
-code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/users" -H 'Content-Type: application/json' -d "$new_user")
-[[ "$code" == "409" ]] || fail "duplicate email returned $code, expected 409"
-curl -fs -X POST "$API/users/$user_id/deactivate" | grep -q '"status":"DEACTIVATED"' || fail "user $user_id not deactivated"
-pass "user $user_id created and deactivated, duplicate email rejected with 409"
+# --- sign-in (Google itself can't be automated, so this checks that the doors are closed)
+for path in me orders users notifications; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$API/$path")
+  [[ "$code" == "401" ]] || fail "/api/$path returned $code without sign-in, expected 401"
+done
+curl -s -o /dev/null -w '%{redirect_url}' "$GATEWAY/oauth2/authorization/google" \
+  | grep -q '^https://accounts.google.com/' || fail "sign-in does not lead to Google"
+pass "sign-in required, and it starts at Google"
 
 # --- load balancing (only meaningful with 2+ product-service instances)
 instances=$(for _ in $(seq 1 10); do
@@ -71,40 +66,5 @@ if [[ "${EXPECT_INSTANCES:-1}" -gt 1 && "$instances" -lt "$EXPECT_INSTANCES" ]];
   fail "expected $EXPECT_INSTANCES product-service instances behind the gateway, saw $instances"
 fi
 pass "requests spread over $instances product-service instance(s)"
-
-# --- order saga over RabbitMQ
-wait_status() { # order-id expected-status
-  local status=""
-  for _ in $(seq 1 30); do
-    status=$(curl -fs "$API/orders/$1" | field status)
-    [[ "$status" == "$2" ]] && return 0
-    sleep 1
-  done
-  fail "order $1 is '$status', expected $2"
-}
-
-ok_id=$(curl -fs -X POST "$API/orders" -H 'Content-Type: application/json' \
-  -d '{"customerEmail":"smoke-ok@example.com","items":[{"productId":2,"quantity":1}]}' | field id)
-[[ -n "$ok_id" ]] || fail "order not accepted"
-wait_status "$ok_id" CONFIRMED
-pass "order $ok_id confirmed (order.placed -> stock.result)"
-
-bad_id=$(curl -fs -X POST "$API/orders" -H 'Content-Type: application/json' \
-  -d '{"customerEmail":"smoke-bad@example.com","items":[{"productId":4,"quantity":100000}]}' | field id)
-wait_status "$bad_id" REJECTED
-pass "order $bad_id rejected for lack of stock"
-
-code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/orders" -H 'Content-Type: application/json' \
-  -d '{"customerEmail":"smoke@example.com","items":[{"productId":99999,"quantity":1}]}')
-[[ "$code" == "400" ]] || fail "unknown product returned $code, expected 400"
-pass "unknown product rejected with 400"
-
-for _ in $(seq 1 15); do
-  curl -fs "$API/notifications" | grep -q "Order #$bad_id rejected" && break
-  sleep 1
-done
-curl -fs "$API/notifications" | grep -q "Order #$ok_id confirmed" || fail "no notification for order $ok_id"
-curl -fs "$API/notifications" | grep -q "Order #$bad_id rejected" || fail "no notification for order $bad_id"
-pass "notifications sent (order.status)"
 
 echo "Smoke test passed."

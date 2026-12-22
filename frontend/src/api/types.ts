@@ -35,7 +35,6 @@ export interface Order {
 }
 
 export interface PlaceOrder {
-  customerEmail: string
   items: { productId: number; quantity: number }[]
 }
 
@@ -50,6 +49,9 @@ export interface User {
   status: UserStatus
   createdAt: string
 }
+
+/** The signed-in user, from /api/me. */
+export type Me = Omit<User, 'createdAt'>
 
 export type UserDetails = Pick<User, 'email' | 'fullName' | 'role'>
 

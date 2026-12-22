@@ -6,7 +6,8 @@ server {
     # instead of once at start-up, so it can start first and the gateway can be recreated.
     resolver 127.0.0.11 valid=10s;
 
-    location /api/ {
+    # The API, and Google sign-in: start, return from Google, sign out.
+    location ~ ^/(api/|oauth2/|login/oauth2/|logout$) {
         set $gateway ${GATEWAY_URL};
         proxy_pass $gateway;
         proxy_set_header Host $host;

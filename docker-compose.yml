@@ -37,6 +37,8 @@ services:
       USER_DB_PASSWORD: ${USER_DB_PASSWORD:-user-pw-change-me}
       RABBITMQ_USER: ${RABBITMQ_USER:-shop}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit-pw-change-me}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-set}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-set}
       MAIL_API_KEY: ${MAIL_API_KEY:-sk-demo-mail-1234-abcd}
     volumes:
       - ./infra/vault/init.sh:/init.sh:ro

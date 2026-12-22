@@ -91,23 +91,35 @@ class OrderFlowIntegrationTest {
         input.send(MessageBuilder.withPayload(new StockResultEvent(id, false, "Insufficient stock")).build(),
                 "stock.result");
 
-        mvc.perform(get("/orders/{id}", id))
+        mvc.perform(get("/orders/{id}", id).header("X-User-Email", "ana@example.com").header("X-User-Role", "CUSTOMER"))
                 .andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.statusReason").value("Insufficient stock"));
     }
 
     @Test
+    void customersOnlySeeTheirOwnOrders() throws Exception {
+        long id = placeOrder();
+
+        mvc.perform(get("/orders/{id}", id).header("X-User-Email", "bo@example.com").header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/orders").header("X-User-Email", "bo@example.com").header("X-User-Role", "CUSTOMER"))
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/orders/{id}", id).header("X-User-Email", "admin@example.com").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void unknownProductIs400() throws Exception {
-        mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"customerEmail":"ana@example.com","items":[{"productId":99,"quantity":1}]}"""))
+        mvc.perform(post("/orders").header("X-User-Email", "ana@example.com").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"items":[{"productId":99,"quantity":1}]}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Unknown product 99"));
     }
 
     @Test
     void invalidRequestIs400() throws Exception {
-        mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"customerEmail":"not-an-email","items":[]}"""))
+        mvc.perform(post("/orders").header("X-User-Email", "ana@example.com").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"items":[]}"""))
                 .andExpect(status().isBadRequest());
     }
 
@@ -128,8 +140,8 @@ class OrderFlowIntegrationTest {
     }
 
     private long placeOrder() throws Exception {
-        String body = mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"customerEmail":"ana@example.com","items":[{"productId":1,"quantity":2}]}"""))
+        String body = mvc.perform(post("/orders").header("X-User-Email", "ana@example.com").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"items":[{"productId":1,"quantity":2}]}"""))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.total").value(179.80))

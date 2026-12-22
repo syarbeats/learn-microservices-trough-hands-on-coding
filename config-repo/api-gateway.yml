@@ -1,4 +1,12 @@
 spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            # client-id / client-secret come from Vault: secret/api-gateway
+            scope: openid,email,profile
+            redirect-uri: "${SHOP_URL:http://localhost:5173}/login/oauth2/code/google"
   cloud:
     gateway:
       server:
@@ -82,6 +90,8 @@ spring:
 # One Swagger UI for all services: http://localhost:8080/swagger-ui.html
 springdoc:
   swagger-ui:
+    csrf:
+      enabled: true          # "Try it out" sends the CSRF header too
     urls:
       - name: product-service
         url: /api-docs/product-service

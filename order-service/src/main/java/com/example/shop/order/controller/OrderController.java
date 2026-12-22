@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,22 +45,32 @@ public class OrderController {
     @ApiResponse(responseCode = "400", description = "Invalid request or unknown product", content = @Content)
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public CustomerOrder place(@Valid @RequestBody PlaceOrderRequest request) {
-        return orderService.placeOrder(request);
+    public CustomerOrder place(@Parameter(hidden = true) @RequestHeader("X-User-Email") String email,
+                               @Valid @RequestBody PlaceOrderRequest request) {
+        return orderService.placeOrder(email, request);
     }
 
-    @Operation(summary = "List all orders")
+    @Operation(summary = "List your orders, or every order for an admin")
     @GetMapping
-    public List<CustomerOrder> all() {
-        return orderService.findAll();
+    public List<CustomerOrder> all(@Parameter(hidden = true) @RequestHeader("X-User-Email") String email,
+                                   @Parameter(hidden = true) @RequestHeader("X-User-Role") String role) {
+        return isAdmin(role) ? orderService.findAll() : orderService.findByCustomerEmail(email);
     }
 
     @Operation(summary = "Get an order by id")
     @ApiResponse(responseCode = "200", description = "The order", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "404", description = "No order with this id", content = @Content)
+    @ApiResponse(responseCode = "404", description = "You have no order with this id", content = @Content)
     @GetMapping("/{id}")
-    public ResponseEntity<CustomerOrder> one(@PathVariable Long id) {
-        return ResponseEntity.of(orderService.findById(id));
+    public ResponseEntity<CustomerOrder> one(@PathVariable Long id,
+                                             @Parameter(hidden = true) @RequestHeader("X-User-Email") String email,
+                                             @Parameter(hidden = true) @RequestHeader("X-User-Role") String role) {
+        return ResponseEntity.of(orderService.findById(id)
+                .filter(order -> isAdmin(role) || order.getCustomerEmail().equals(email)));
+    }
+
+    /** The gateway sets both headers from the session, after removing any the client sent. */
+    private static boolean isAdmin(String role) {
+        return "ADMIN".equals(role);
     }
 
     @ExceptionHandler(UnknownProductException.class)

@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.shop.user.dto.GoogleSignIn;
 import com.example.shop.user.dto.UserRequest;
 import com.example.shop.user.model.User;
 import com.example.shop.user.model.UserRole;
@@ -71,6 +72,26 @@ public class UserService {
         user.deactivate();
         log.info("User {} deactivated", id);
         return user;
+    }
+
+    /**
+     * The account of someone Google has just identified. The first sign-in links an account that
+     * has the same email, or creates a customer. After that only the Google id counts, because
+     * the email of a Google account can change.
+     */
+    @Transactional
+    public User signInWithGoogle(GoogleSignIn google) {
+        return users.findByGoogleSubject(google.subject()).orElseGet(() -> {
+            String email = normalize(google.email());
+            User user = users.findByEmail(email)
+                    .orElseGet(() -> new User(email, google.fullName().strip(), UserRole.CUSTOMER));
+            if (user.getGoogleSubject() != null) {
+                throw new UserConflictException(email + " is linked to another Google account");
+            }
+            user.linkGoogle(google.subject());
+            log.info("Google account linked to {}", email);
+            return save(user);
+        });
     }
 
     private User find(Long id) {

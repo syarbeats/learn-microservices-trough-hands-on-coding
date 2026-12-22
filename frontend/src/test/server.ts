@@ -43,6 +43,7 @@ export const users: User[] = [
 
 /** Stands in for the gateway. Tests override single routes with server.use(...). */
 export const server = setupServer(
+  http.get('/api/me', () => HttpResponse.json(users[0])),
   http.get('/api/products', () => HttpResponse.json(products)),
   http.get('/api/inventory', () => HttpResponse.json(stock)),
   http.get('/api/orders', () => HttpResponse.json([order])),

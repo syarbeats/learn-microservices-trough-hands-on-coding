@@ -11,6 +11,7 @@ x-service: &service
     EUREKA_URL: http://discovery-server:8761/eureka
     POSTGRES_HOST: postgres
     RABBITMQ_HOST: rabbitmq
+    SHOP_URL: ${SHOP_URL:-http://localhost:3000}
     VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN:-root}
   depends_on:
     config-server:

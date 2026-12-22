@@ -2,12 +2,13 @@ package com.example.shop.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockAuthentication;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -25,7 +26,7 @@ import com.example.shop.gateway.filter.RequestLoggingFilter;
  * the "simple" discovery client, which points every service name at a tiny fake backend that
  * echoes the path, correlation id and path prefix it received.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest
 @AutoConfigureWebTestClient
 @ActiveProfiles("test")
 class GatewayRoutingIntegrationTest {
@@ -55,6 +56,12 @@ class GatewayRoutingIntegrationTest {
 
     @Autowired
     WebTestClient client;
+
+    /** Signed in as an admin; the anonymous and customer cases are in SecurityIntegrationTest. */
+    @BeforeEach
+    void signIn() {
+        client = client.mutateWith(mockAuthentication(TestUsers.signedIn("admin@example.com", "ADMIN")));
+    }
 
     @Test
     void stripsTheApiPrefixBeforeForwarding() {

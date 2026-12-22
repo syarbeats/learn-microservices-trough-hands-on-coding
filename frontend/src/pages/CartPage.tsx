@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { usePlaceOrder, useProducts, useStockLevels } from '../api/queries'
+import { useMe, usePlaceOrder, useProducts, useStockLevels } from '../api/queries'
 import { useCart } from '../cart/useCart'
 import { Notice } from '../components/Notice'
 import { formatMoney } from '../lib/format'
@@ -10,6 +10,7 @@ export function CartPage() {
   const { lines, dispatch } = useCart()
   const products = useProducts()
   const stock = useStockLevels()
+  const { data: me } = useMe()
   const placeOrder = usePlaceOrder()
   const navigate = useNavigate()
 
@@ -40,9 +41,8 @@ export function CartPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const customerEmail = String(new FormData(event.currentTarget).get('email')).trim()
     placeOrder.mutate(
-      { customerEmail, items: lines },
+      { items: lines },
       {
         onSuccess: (order) => {
           dispatch({ type: 'clear' })
@@ -114,15 +114,19 @@ export function CartPage() {
           <p className={styles.total}>
             <span>Total</span> <strong>{formatMoney(total)}</strong>
           </p>
-          <label className="field">
-            Email
-            <input type="email" name="email" autoComplete="email" required />
-          </label>
-          <p className="soft">We email you as soon as your order is confirmed or declined.</p>
+          {me && (
+            <p className="soft">We email {me.email} as soon as your order is confirmed or declined.</p>
+          )}
           {placeOrder.isError && <Notice>{placeOrder.error.message}</Notice>}
-          <button className="key primary" disabled={placeOrder.isPending || hasUnknown}>
-            {placeOrder.isPending ? 'Placing order…' : 'Place order'}
-          </button>
+          {me === null ? (
+            <a href="/oauth2/authorization/google" className="key primary">
+              Sign in with Google to order
+            </a>
+          ) : (
+            <button className="key primary" disabled={!me || placeOrder.isPending || hasUnknown}>
+              {placeOrder.isPending ? 'Placing order…' : 'Place order'}
+            </button>
+          )}
         </form>
       </div>
     </>

@@ -1,4 +1,5 @@
 import type {
+  Me,
   Message,
   NewProduct,
   Order,
@@ -20,21 +21,38 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(`/api${path}`, init)
+  return response.json() as Promise<T>
+}
+
+/** Changes need the CSRF token, which the gateway hands out in a cookie. */
+async function send(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const token = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1]
+  if (token && init.method) {
+    headers.set('X-XSRF-TOKEN', token)
+  }
   let response: Response
   try {
-    response = await fetch(`/api${path}`, init)
+    response = await fetch(url, { ...init, headers })
   } catch {
     throw new ApiError(0, 'Could not reach the shop. Check your connection and try again.')
   }
   if (!response.ok) {
     throw new ApiError(response.status, await errorMessage(response))
   }
-  return response.json() as Promise<T>
+  return response
 }
 
 async function errorMessage(response: Response): Promise<string> {
   if (response.status >= 500) {
     return 'This part of the shop is not responding. If it was just started, give it half a minute and try again.'
+  }
+  if (response.status === 401) {
+    return 'Sign in to continue.'
+  }
+  if (response.status === 403) {
+    return 'Your account is not allowed to do that.'
   }
   if (response.status === 404) {
     return 'Not found.'
@@ -57,6 +75,14 @@ function sendJson(method: 'POST' | 'PUT', body: unknown): RequestInit {
 }
 
 export const api = {
+  /** The signed-in user, or null. */
+  me: () =>
+    request<Me>('/me').catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) return null
+      throw error
+    }),
+  signOut: () => send('/logout', { method: 'POST' }),
+
   products: () => request<Product[]>('/products'),
   createProduct: (product: NewProduct) => request<Product>('/products', sendJson('POST', product)),
 
