@@ -12,7 +12,7 @@ A small online shop split into microservices, showing the usual Spring Cloud bui
 | Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status` exchanges |
 | API docs | **springdoc-openapi** with **Swagger UI**, one page for all services | http://localhost:8080/swagger-ui.html |
 | Web UI | **React** with TypeScript, built with **Vite**, served by nginx in Docker | `frontend/` |
-| Domain services | product, inventory, order, notification | one Postgres database per service |
+| Domain services | product, inventory, order, notification, user | one Postgres database per service that stores data |
 
 Versions: **Java 17+, Spring Boot 4.2.1, Spring Cloud 2026.0.1** (latest GA on Maven Central as of December 2026).
 
@@ -35,6 +35,7 @@ flowchart LR
     gw -- lb:// --> inv[inventory-service :8083]
     gw -- lb:// --> ord[order-service :8082]
     gw -- lb:// --> notif[notification-service :8084]
+    gw -- lb:// --> usr[user-service :8085]
 
     ord -- "REST, @LoadBalanced" --> prod1
     ord -- "REST, @LoadBalanced" --> prod2
@@ -65,6 +66,16 @@ Services then register in **Eureka** and find each other by name (`product-servi
 4. order-service consumes `stock.result`, marks the order `CONFIRMED` or `REJECTED`, and publishes **`order.status`**.
 5. **notification-service** consumes `order.status` and "sends" an e-mail (logs it, and keeps the last 50 at `GET /api/notifications`).
 
+### User accounts
+
+**user-service** owns the accounts of the shop: email, name, role (`CUSTOMER` or `ADMIN`) and status (`ACTIVE` or `DEACTIVATED`). It keeps three rules:
+
+- An email address belongs to one account, whatever its case. A duplicate is answered with `409 Conflict`.
+- Accounts are deactivated, not deleted, and can be activated again.
+- The only active admin can't be deactivated or made a customer (`409 Conflict`).
+
+There is no sign-in yet, so accounts have no password, roles don't restrict anything, and these endpoints are open like all the others. Orders are still placed with just an email address and are not linked to an account.
+
 ## Services and ports
 
 | Service | Port | Notes |
@@ -77,9 +88,10 @@ Services then register in **Eureka** and find each other by name (`product-servi
 | order-service | 8082 | `/orders`, `/orders/{id}` |
 | inventory-service | 8083 | `/inventory`, `/inventory/{productId}` (`PUT ?quantity=`) |
 | notification-service | 8084 | `/notifications` |
+| user-service | 8085 | `/users`, `/users/{id}`, `/users/{id}/activate`, `/users/{id}/deactivate` |
 | Vault | 8200 | UI at http://localhost:8200, token `root` |
 | RabbitMQ | 5672 / 15672 | UI at http://localhost:15672, `shop` / `rabbit-pw-change-me` |
-| PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb` |
+| PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb`, `userdb` |
 
 ## Running it
 
@@ -119,6 +131,7 @@ java -jar product-service\target\product-service.jar --server.port=8091   # 2nd 
 java -jar inventory-service\target\inventory-service.jar
 java -jar order-service\target\order-service.jar
 java -jar notification-service\target\notification-service.jar
+java -jar user-service\target\user-service.jar
 
 # 5. The frontend, on http://localhost:5173
 cd frontend
@@ -150,6 +163,7 @@ Stop with `docker compose -f docker-compose.yml -f docker-compose.apps.yml down`
 | Order | follows the order saga live: polls while the order is `PENDING` | `GET /api/orders/{id}` |
 | Orders | all orders, newest first | `GET /api/orders` |
 | Stock | set stock levels, add products | `PUT /api/inventory/{id}`, `POST /api/products` |
+| Users | list and add users, change their details and role, deactivate them | `/api/users` |
 | Messages | the e-mails notification-service "sent" | `GET /api/notifications` |
 
 To see a rejected order, put 5 headsets in the cart: only 2 are in stock. The cart warns about it but still lets you order, because inventory-service makes the decision.
@@ -199,6 +213,12 @@ curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json
 curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" \
      -d '{"customerEmail":"bo@example.com","items":[{"productId":4,"quantity":5}]}'
 
+# Users: list, create, deactivate
+curl http://localhost:8080/api/users
+curl -X POST http://localhost:8080/api/users -H "Content-Type: application/json" \
+     -d '{"email":"cara@example.com","fullName":"Cara Lim","role":"CUSTOMER"}'
+curl -X POST http://localhost:8080/api/users/3/deactivate
+
 # A moment later: statuses, stock, notifications
 curl http://localhost:8080/api/orders
 curl http://localhost:8080/api/inventory
@@ -219,7 +239,7 @@ curl http://localhost:8080/api/notifications
 ## Tests
 
 ```powershell
-mvn verify            # all 43 tests; Docker Desktop must be running (Testcontainers)
+mvn verify            # all 58 tests; Docker Desktop must be running (Testcontainers)
 mvn test -pl order-service      # one service
 ```
 
@@ -229,10 +249,11 @@ mvn test -pl order-service      # one service
 | inventory-service | `StockService`: all-or-nothing reservation | `order.placed` in, `stock.result` out, stock decremented in Postgres |
 | order-service | `CustomerOrder` totals and status, `OrderService` saga steps, `ProductClient` HTTP contract | REST in, `order.placed` out, `stock.result` in, `order.status` out, CONFIRMED / REJECTED in Postgres |
 | notification-service | | `order.status` in, mail visible at `/notifications` |
+| user-service | `UserService`: duplicate email, last active admin | full app + real Postgres: create, change, deactivate, validation, conflicts, two admins deactivated at the same time |
 | api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes |
 | config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
 | discovery-server | | starts and reports healthy |
-| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock |
+| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock, users |
 
 How the tests stay independent of the platform:
 
@@ -243,7 +264,7 @@ How the tests stay independent of the platform:
 
 ### End-to-end smoke test
 
-`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
+`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, user accounts, load balancing, a confirmed order, a rejected order, an unknown product, and the notifications. It needs only bash and curl (Git Bash works on Windows).
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
@@ -286,7 +307,7 @@ The main design decisions, and the alternatives:
 ### Simplifications you'd fix in production
 
 - Swagger UI is open to everyone: switch it off with `springdoc.swagger-ui.enabled: false` and `springdoc.api-docs.enabled: false`, or put it behind a login.
-- No authentication: add OAuth2/JWT at the gateway (`spring-boot-starter-oauth2-resource-server`) and in services.
+- No authentication, so anyone who reaches the gateway can also manage users: add OAuth2/JWT at the gateway (`spring-boot-starter-oauth2-resource-server`) and in services.
 - No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost.
 - No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
 - No distributed tracing: add Micrometer Tracing + Zipkin/Tempo. The gateway already adds an `X-Correlation-Id` header.
@@ -298,14 +319,14 @@ The main design decisions, and the alternatives:
 - **Gateway returns 503**: the target service hasn't registered in Eureka yet. Wait ~30 seconds or check http://localhost:8761.
 - **Windows: calls between services time out** although each service works on its own port: with `prefer-ip-address: true` a service may register a virtual adapter IP (Hyper-V, WSL, VPN). Check the IPs in the Eureka dashboard. Fix it by adding, for example,
   `spring.cloud.inetutils.preferred-networks: 192.168` to `config-repo/application.yml`, or by setting `eureka.instance.prefer-ip-address: false`.
-- **Postgres init script didn't run**: it runs only when the volume is created. `docker compose down -v` and start again.
+- **A service fails with `database "..." does not exist`**: the one-shot `postgres-init` container creates missing databases on every `docker compose up -d`. Run that again and check `docker compose logs postgres-init`.
 
 ## Project layout
 
 ```
 .
 ├── pom.xml                    parent POM (Boot + Spring Cloud BOM)
-├── docker-compose.yml         Vault, vault-init, Postgres, RabbitMQ
+├── docker-compose.yml         Vault, vault-init, Postgres, postgres-init, RabbitMQ
 ├── docker-compose.apps.yml    all Spring Boot services and the frontend in Docker
 ├── docker-compose.deploy.yml  servers: use images from the registry instead of building
 ├── .github/workflows/ci.yml   CI/CD pipeline
@@ -323,5 +344,6 @@ The main design decisions, and the alternatives:
 ├── product-service/
 ├── inventory-service/
 ├── order-service/
-└── notification-service/
+├── notification-service/
+└── user-service/
 ```
