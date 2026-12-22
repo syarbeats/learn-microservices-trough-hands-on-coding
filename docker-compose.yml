@@ -50,17 +50,32 @@ services:
       - "5432:5432"
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # over TCP: the temporary server of the first start only listens on the Unix socket
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot job that creates the databases that don't exist yet.
+  postgres-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:-postgres}
       PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product-pw-change-me}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory-pw-change-me}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order-pw-change-me}
     volumes:
-      - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      - ./infra/postgres/init-databases.sh:/init-databases.sh:ro
+    entrypoint: ["bash", "/init-databases.sh"]
+    restart: "no"
 
   # ---------------------------------------------------------------- message broker
   rabbitmq:

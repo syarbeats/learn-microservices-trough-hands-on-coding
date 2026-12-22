@@ -17,8 +17,8 @@ x-service: &service
       condition: service_healthy
     discovery-server:
       condition: service_healthy
-    postgres:
-      condition: service_healthy
+    postgres-init:
+      condition: service_completed_successfully
     rabbitmq:
       condition: service_healthy
     vault-init:
