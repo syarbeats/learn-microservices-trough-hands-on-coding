@@ -32,14 +32,49 @@ $logDir = Join-Path $root 'logs'
 $pidFile = Join-Path $logDir 'pids.txt'
 $onWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
 
-function Stop-All {
-    if (-not (Test-Path -LiteralPath $pidFile)) { Write-Host 'Nothing to stop (no logs\pids.txt).'; return }
-    foreach ($line in Get-Content -LiteralPath $pidFile) {
-        $name, $procId = $line -split '='
-        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
-        if ($proc) { Stop-Process -Id $procId -Force; Write-Host "  stopped $name (pid $procId)" }
+$modules = 'config-server', 'discovery-server', 'product-service', 'inventory-service',
+           'order-service', 'notification-service', 'api-gateway'
+
+# Java processes that run one of this project's jars. The recorded pids are not enough on Windows:
+# "java" on the PATH can be a launcher that starts the real JVM as a child process. Stopping only
+# the launcher leaves the JVM running, and it keeps its jar locked, so the next build fails.
+function Get-JarProcessIds {
+    if (-not $onWindows) { return }
+    $jars = $modules | ForEach-Object { Join-Path $root "$_\target\$_.jar" }
+    foreach ($proc in Get-CimInstance Win32_Process -Filter "Name = 'java.exe' OR Name = 'javaw.exe'") {
+        foreach ($jar in $jars) {
+            if ($proc.CommandLine -and
+                $proc.CommandLine.IndexOf($jar, [StringComparison]::OrdinalIgnoreCase) -ge 0) { [int]$proc.ProcessId }
+        }
     }
-    Remove-Item -LiteralPath $pidFile
+}
+
+function Stop-All {
+    $names = @{}
+    if (Test-Path -LiteralPath $pidFile) {
+        foreach ($line in Get-Content -LiteralPath $pidFile) {
+            $name, $procId = $line -split '='
+            # Windows reuses pids, so check that it is still one of ours.
+            $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+            if ($proc -and $proc.ProcessName -in 'java', 'node') { $names[[int]$procId] = $name }
+        }
+    }
+    foreach ($procId in Get-JarProcessIds) {
+        if (-not $names.ContainsKey($procId)) { $names[$procId] = 'java' }
+    }
+    if ($names.Count -eq 0) { Write-Host 'No running services found.' }
+    foreach ($procId in $names.Keys) {
+        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+        Write-Host "  stopped $($names[$procId]) (pid $procId)"
+    }
+    # The jars stay locked until the processes are really gone.
+    foreach ($procId in $names.Keys) {
+        Wait-Process -Id $procId -Timeout 15 -ErrorAction SilentlyContinue
+        if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
+            throw "Could not stop pid $procId. End it in Task Manager and try again."
+        }
+    }
+    if (Test-Path -LiteralPath $pidFile) { Remove-Item -LiteralPath $pidFile }
 }
 
 if ($Stop) {
@@ -55,13 +90,11 @@ if ($frontend -and -not (Get-Command npm -ErrorAction SilentlyContinue)) {
     Write-Host 'npm not found on PATH, so the frontend is skipped (Node.js 22.22+ required).' -ForegroundColor Yellow
     $frontend = $false
 }
-if (Test-Path -LiteralPath $pidFile) {
-    Write-Host 'Services from a previous run are still recorded; stopping them first.'
+if ((Test-Path -LiteralPath $pidFile) -or (Get-JarProcessIds)) {
+    Write-Host 'Stopping the services from a previous run first.'
     Stop-All
 }
 
-$modules = 'config-server', 'discovery-server', 'product-service', 'inventory-service',
-           'order-service', 'notification-service', 'api-gateway'
 $missing = $modules | Where-Object { -not (Test-Path -LiteralPath "$_\target\$_.jar") }
 if ($Build -or $missing) {
     Write-Host 'Building jars...'
