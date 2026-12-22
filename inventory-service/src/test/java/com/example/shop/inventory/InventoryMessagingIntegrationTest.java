@@ -1,6 +1,9 @@
 package com.example.shop.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -9,12 +12,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.cloud.stream.binder.test.EnableTestBinder;
 import org.springframework.cloud.stream.binder.test.InputDestination;
 import org.springframework.cloud.stream.binder.test.OutputDestination;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -27,6 +32,7 @@ import com.example.shop.inventory.events.OrderPlacedEvent;
  * RabbitMQ; Postgres is real (Testcontainers).
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @EnableTestBinder
 @ActiveProfiles("test")
 @Testcontainers
@@ -45,6 +51,9 @@ class InventoryMessagingIntegrationTest {
     @Autowired
     StockItemRepository stock;
 
+    @Autowired
+    MockMvc mvc;
+
     @Test
     void reservesStockAndRepliesOnStockResult() {
         int before = stock.findById(2L).orElseThrow().getQuantity();
@@ -61,6 +70,22 @@ class InventoryMessagingIntegrationTest {
         send(new OrderPlacedEvent(101L, "bo@example.com", List.of(new OrderPlacedEvent.Line(4L, 500))));
 
         assertThat(receive()).contains("\"orderId\":101").contains("\"reserved\":false");
+    }
+
+    @Test
+    void servesApiDocsAndSwaggerUi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Inventory Service"))
+                .andExpect(jsonPath("$.servers[0].url").value("http://localhost"))
+                .andExpect(jsonPath("$.paths['/inventory/{productId}'].put.summary").exists());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void apiDocsUseTheGatewayPrefixWhenForwarded() throws Exception {
+        mvc.perform(get("/v3/api-docs").header("X-Api-Prefix", "/api"))
+                .andExpect(jsonPath("$.servers[0].url").value("/api"));
     }
 
     private void send(OrderPlacedEvent event) {
