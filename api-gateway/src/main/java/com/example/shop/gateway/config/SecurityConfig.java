@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.session.InMemoryReactiveSessionRegistry;
@@ -31,6 +32,7 @@ import org.springframework.security.web.server.savedrequest.NoOpServerRequestCac
 import org.springframework.web.server.WebFilter;
 import reactor.core.publisher.Mono;
 
+import com.example.shop.gateway.service.EmailNotVerifiedException;
 import com.example.shop.gateway.service.PasswordAuthenticationManager;
 
 /** Who may call what. The services behind the gateway trust it to have checked this. */
@@ -46,7 +48,8 @@ public class SecurityConfig {
         return http
                 .authorizeExchange(access -> access
                         .pathMatchers(HttpMethod.GET, "/api/products/**", "/api/inventory/**").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/api/sign-up").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/sign-up", "/api/verify-email/**", "/api/forgot-password",
+                                "/api/reset-password").permitAll()
                         .pathMatchers("/actuator/health", "/swagger-ui.html", "/swagger-ui/**", "/webjars/**",
                                 "/v3/api-docs/**", "/api-docs/**").permitAll()
                         .pathMatchers("/api/me", "/api/orders/**").authenticated()
@@ -84,16 +87,20 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieServerCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler()))
+                .addFilterAfter(csrfCookieFilter(), SecurityWebFiltersOrder.CSRF)
                 .build();
     }
 
-    /** Password sessions per user, so that ShopUserService can end them. */
+    /** Password sessions per user, so that PasswordSessionService can end them. */
     @Bean
     ReactiveSessionRegistry sessionRegistry() {
         return new InMemoryReactiveSessionRegistry();
     }
 
-    /** Says what went wrong as {"error": "..."}, like the services do. */
+    /**
+     * Says what went wrong as {"error": "..."}, like the services do. The code tells the frontend
+     * to offer another verification email.
+     */
     private static Mono<Void> loginFailed(WebFilterExchange exchange, AuthenticationException e) {
         ServerHttpResponse response = exchange.getExchange().getResponse();
         if (e instanceof AuthenticationServiceException) {
@@ -101,16 +108,23 @@ public class SecurityConfig {
             response.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
             return response.setComplete();
         }
-        String reason = e instanceof DisabledException ? "This account is deactivated." : "Wrong email or password.";
+        String body = "{\"error\":\"Wrong email or password.\"}";
+        if (e instanceof DisabledException) {
+            body = "{\"error\":\"This account is deactivated.\"}";
+        } else if (e instanceof EmailNotVerifiedException) {
+            body = "{\"error\":\"Confirm your email address first. We sent you a link.\",\"code\":\"EMAIL_NOT_VERIFIED\"}";
+        }
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         return response.writeWith(Mono.just(response.bufferFactory()
-                .wrap("{\"error\":\"%s\"}".formatted(reason).getBytes(StandardCharsets.UTF_8))));
+                .wrap(body.getBytes(StandardCharsets.UTF_8))));
     }
 
-    /** The CSRF cookie is only written when something asks for the token, so ask on every request. */
-    @Bean
-    WebFilter csrfCookieFilter() {
+    /**
+     * The CSRF cookie is only written when something asks for the token, so ask on every request. Also
+     * on one that gets a 401: that is all a new visitor sends before the form behind an emailed link.
+     */
+    private static WebFilter csrfCookieFilter() {
         return (exchange, chain) -> {
             Mono<CsrfToken> token = exchange.getAttribute(CsrfToken.class.getName());
             return (token == null ? Mono.empty() : token).then(chain.filter(exchange));

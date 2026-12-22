@@ -49,6 +49,9 @@ public class PasswordAuthenticationManager implements ReactiveAuthenticationMana
         if (!"ACTIVE".equals(account.status())) {
             throw new DisabledException("This account is deactivated");
         }
+        if (!account.emailVerified()) {
+            throw new EmailNotVerifiedException();
+        }
         return UsernamePasswordAuthenticationToken.authenticated(new PasswordUser(account), null,
                 AuthorityUtils.createAuthorityList("ROLE_" + account.role()));
     }

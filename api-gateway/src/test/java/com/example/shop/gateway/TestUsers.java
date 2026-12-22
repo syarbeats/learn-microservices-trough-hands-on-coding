@@ -16,7 +16,7 @@ final class TestUsers {
     static Authentication signedIn(String email, String role) {
         OidcIdToken token = new OidcIdToken("token", Instant.now(), Instant.now().plusSeconds(60), Map.of("sub", "g-1"));
         ShopUser user = new ShopUser(new DefaultOidcUser(null, token),
-                new Account(1L, email, "Test User", role, "ACTIVE"));
+                new Account(1L, email, "Test User", role, "ACTIVE", true));
         return new TestingAuthenticationToken(user, null, user.getAuthorities().stream().toList());
     }
 
