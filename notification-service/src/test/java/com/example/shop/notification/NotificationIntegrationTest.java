@@ -1,22 +1,31 @@
 package com.example.shop.notification;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.cloud.stream.binder.test.EnableTestBinder;
 import org.springframework.cloud.stream.binder.test.InputDestination;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.shop.notification.events.AccountEmailEvent;
 import com.example.shop.notification.events.OrderStatusEvent;
 
 /** order.status message in (test binder instead of RabbitMQ), notification visible over REST. */
@@ -32,6 +41,9 @@ class NotificationIntegrationTest {
     @Autowired
     MockMvc mvc;
 
+    @MockitoBean
+    JavaMailSender mailServer;
+
     @Test
     void confirmedOrderProducesAThankYouMail() throws Exception {
         input.send(MessageBuilder.withPayload(
@@ -43,6 +55,12 @@ class NotificationIntegrationTest {
                 .andExpect(jsonPath("$[0].to").value("ana@example.com"))
                 .andExpect(jsonPath("$[0].subject").value("Order #7 confirmed"))
                 .andExpect(jsonPath("$[0].body").value(containsString("209.30")));
+
+        SimpleMailMessage mail = lastMail();
+        assertThat(mail.getTo()).containsExactly("ana@example.com");
+        assertThat(mail.getFrom()).isEqualTo("Deskside <shop@example.com>");
+        assertThat(mail.getSubject()).isEqualTo("Order #7 confirmed");
+        assertThat(mail.getText()).contains("209.30");
     }
 
     @Test
@@ -55,6 +73,37 @@ class NotificationIntegrationTest {
         mvc.perform(get("/notifications"))
                 .andExpect(jsonPath("$[0].subject").value("Order #8 rejected"))
                 .andExpect(jsonPath("$[0].body").value(containsString("Insufficient stock")));
+    }
+
+    @Test
+    void sendsTheVerificationLinkButNeverShowsIt() throws Exception {
+        input.send(MessageBuilder.withPayload(
+                new AccountEmailEvent("VERIFY_EMAIL", "cara@example.com", "s3cret-token", 24)).build(), "account.email");
+
+        assertThat(lastMail().getTo()).containsExactly("cara@example.com");
+        assertThat(lastMail().getText())
+                .contains("http://localhost:5173/verify-email#s3cret-token\n").contains("24 hours");
+        mvc.perform(get("/notifications"))
+                .andExpect(jsonPath("$[0].subject").value("Confirm your email address"))
+                .andExpect(content().string(not(containsString("s3cret-token"))));
+    }
+
+    @Test
+    void sendsThePasswordResetLinkButNeverShowsIt() throws Exception {
+        input.send(MessageBuilder.withPayload(
+                new AccountEmailEvent("RESET_PASSWORD", "cara@example.com", "s3cret-token", 1)).build(), "account.email");
+
+        assertThat(lastMail().getText())
+                .contains("http://localhost:5173/reset-password#s3cret-token\n").contains("1 hour.");
+        mvc.perform(get("/notifications"))
+                .andExpect(jsonPath("$[0].subject").value("Choose a new password"))
+                .andExpect(content().string(not(containsString("s3cret-token"))));
+    }
+
+    private SimpleMailMessage lastMail() {
+        ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailServer).send(mail.capture());
+        return mail.getValue();
     }
 
     @Test
