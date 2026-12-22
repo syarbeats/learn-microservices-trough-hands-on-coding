@@ -2,6 +2,7 @@
 # End-to-end smoke test against a running stack (Option A or B from the README).
 #   scripts/smoke-test.sh                 # gateway on http://localhost:8080
 #   GATEWAY=http://myhost:8080 scripts/smoke-test.sh
+#   FRONTEND=http://localhost:3000 scripts/smoke-test.sh   # also check the web UI (Option B)
 # Needs bash and curl only (works in Git Bash on Windows). Exits non-zero on the first failure.
 set -euo pipefail
 
@@ -25,6 +26,13 @@ until curl -fs "$API/products" >/dev/null 2>&1 \
   sleep 3
 done
 pass "all services reachable through the gateway"
+
+if [[ -n "${FRONTEND:-}" ]]; then
+  curl -fs "$FRONTEND/" | grep -q '<div id="root">' || fail "frontend not served on $FRONTEND"
+  curl -fs "$FRONTEND/orders/1" | grep -q '<div id="root">' || fail "frontend does not serve its deep links"
+  curl -fs "$FRONTEND/api/products/1" | grep -q '"sku":"KB-001"' || fail "frontend does not reach the gateway"
+  pass "frontend served, and connected to the gateway"
+fi
 
 # --- catalog + config + secrets
 curl -fs "$API/products/1" | grep -q '"sku":"KB-001"' || fail "product 1 not seeded"
