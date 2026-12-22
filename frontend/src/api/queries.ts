@@ -1,6 +1,12 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type MutationFunction,
+} from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { Order } from './types'
+import type { Order, User } from './types'
 
 const PENDING_POLL_MS = 1000
 const LIST_POLL_MS = 5000
@@ -78,6 +84,30 @@ export function useCreateProduct() {
   return useMutation({
     mutationFn: api.createProduct,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products'] }),
+  })
+}
+
+export function useUsers() {
+  return useQuery({ queryKey: ['users'], queryFn: api.users })
+}
+
+export function useUser(id: number) {
+  return useQuery({ queryKey: ['users', id], queryFn: () => api.user(id) })
+}
+
+export const useCreateUser = () => useUserMutation(api.createUser)
+export const useUpdateUser = () => useUserMutation(api.updateUser)
+export const useSetUserActive = () => useUserMutation(api.setUserActive)
+
+/** Every change to a user answers with the new state of that user. */
+function useUserMutation<Variables>(mutationFn: MutationFunction<User, Variables>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: (user) => {
+      queryClient.setQueryData(['users', user.id], user)
+      return queryClient.invalidateQueries({ queryKey: ['users'], exact: true })
+    },
   })
 }
 

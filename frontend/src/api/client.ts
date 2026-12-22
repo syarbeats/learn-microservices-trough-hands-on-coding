@@ -1,4 +1,13 @@
-import type { Message, NewProduct, Order, PlaceOrder, Product, StockItem } from './types'
+import type {
+  Message,
+  NewProduct,
+  Order,
+  PlaceOrder,
+  Product,
+  StockItem,
+  User,
+  UserDetails,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -30,7 +39,7 @@ async function errorMessage(response: Response): Promise<string> {
   if (response.status === 404) {
     return 'Not found.'
   }
-  // order-service answers { error: "Unknown product 9" }. Spring's default error body also has an
+  // The services explain a refusal as { error: "Unknown product 9" }. Spring's default error body also has an
   // "error" field, but it only repeats the HTTP status, so it is skipped.
   const body = await response.json().catch(() => null)
   if (typeof body?.error === 'string' && !('status' in body)) {
@@ -39,9 +48,9 @@ async function errorMessage(response: Response): Promise<string> {
   return 'The shop did not accept that. Check what you entered and try again.'
 }
 
-function postJson(body: unknown): RequestInit {
+function sendJson(method: 'POST' | 'PUT', body: unknown): RequestInit {
   return {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }
@@ -49,7 +58,7 @@ function postJson(body: unknown): RequestInit {
 
 export const api = {
   products: () => request<Product[]>('/products'),
-  createProduct: (product: NewProduct) => request<Product>('/products', postJson(product)),
+  createProduct: (product: NewProduct) => request<Product>('/products', sendJson('POST', product)),
 
   stock: () => request<StockItem[]>('/inventory'),
   setStock: ({ productId, quantity }: StockItem) =>
@@ -57,7 +66,15 @@ export const api = {
 
   orders: () => request<Order[]>('/orders'),
   order: (id: number) => request<Order>(`/orders/${id}`),
-  placeOrder: (order: PlaceOrder) => request<Order>('/orders', postJson(order)),
+  placeOrder: (order: PlaceOrder) => request<Order>('/orders', sendJson('POST', order)),
+
+  users: () => request<User[]>('/users'),
+  user: (id: number) => request<User>(`/users/${id}`),
+  createUser: (user: UserDetails) => request<User>('/users', sendJson('POST', user)),
+  updateUser: ({ id, ...user }: UserDetails & { id: number }) =>
+    request<User>(`/users/${id}`, sendJson('PUT', user)),
+  setUserActive: ({ id, active }: { id: number; active: boolean }) =>
+    request<User>(`/users/${id}/${active ? 'activate' : 'deactivate'}`, { method: 'POST' }),
 
   messages: () => request<Message[]>('/notifications'),
 }

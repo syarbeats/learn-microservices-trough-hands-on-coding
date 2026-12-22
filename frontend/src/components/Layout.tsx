@@ -20,6 +20,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/orders">Orders</NavLink>
           <NavLink to="/stock">Stock</NavLink>
+          <NavLink to="/users">Users</NavLink>
           <NavLink to="/messages">Messages</NavLink>
         </nav>
         <Link to="/cart" className={`key ${styles.cart}`} aria-label={`Cart, ${count} items`}>

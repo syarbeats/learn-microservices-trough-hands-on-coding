@@ -1,0 +1,7 @@
+.access {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 28rem;
+  margin-top: 3rem;
+}
