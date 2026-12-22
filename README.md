@@ -9,7 +9,8 @@ A small online shop split into microservices, showing the usual Spring Cloud bui
 | Secret store | **HashiCorp Vault** (KV v2), served *through* the Config Server | `infra/vault/init.sh` |
 | Service registry & discovery | **Netflix Eureka** | `discovery-server/` |
 | Load balancing | **Spring Cloud LoadBalancer** (client side, round-robin) | `lb://` routes in the gateway, `@LoadBalanced RestClient` in order-service |
-| Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status` exchanges |
+| Message broker | **RabbitMQ** via **Spring Cloud Stream** | `order.placed`, `stock.result`, `order.status`, `account.email` exchanges |
+| E-mail | **Spring Mail** over SMTP, caught by **Mailpit** until you set a mail server | `notification-service/`, http://localhost:8025 |
 | API docs | **springdoc-openapi** with **Swagger UI**, one page for all services | http://localhost:8080/swagger-ui.html |
 | Web UI | **React** with TypeScript, built with **Vite**, served by nginx in Docker | `frontend/` |
 | Domain services | product, inventory, order, notification, user | one Postgres database per service that stores data |
@@ -46,6 +47,9 @@ flowchart LR
     mq -- stock.result --> ord
     ord -- order.status --> mq
     mq -- order.status --> notif
+    usr -- account.email --> mq
+    mq -- account.email --> notif
+    notif -- SMTP --> mail[(Mailpit :8025, or your mail server)]
 
     cfg --- vault
     cfg --- repo
@@ -64,7 +68,7 @@ Services then register in **Eureka** and find each other by name (`product-servi
 2. order-service looks up each product's name and price in **product-service** with a load-balanced `RestClient` (`http://product-service/...`), saves the order as `PENDING` and publishes **`order.placed`**. It answers `202 Accepted`.
 3. **inventory-service** consumes `order.placed`, reserves all lines or none, and publishes **`stock.result`**.
 4. order-service consumes `stock.result`, marks the order `CONFIRMED` or `REJECTED`, and publishes **`order.status`**.
-5. **notification-service** consumes `order.status` and "sends" an e-mail (logs it, and keeps the last 50 at `GET /api/notifications`).
+5. **notification-service** consumes `order.status` and e-mails the customer. It also keeps the last 50 e-mails at `GET /api/notifications`.
 
 ### User accounts
 
@@ -78,15 +82,29 @@ Services then register in **Eureka** and find each other by name (`product-servi
 
 Visitors can browse the catalog. To order they need an account, and there are two ways in:
 
-- **Email and password.** `POST /api/sign-up` creates a customer in user-service, which stores only a PBKDF2 hash of the password. `POST /api/login` is handled by the gateway: it asks user-service to check the password and then opens a session.
+- **Email and password.** `POST /api/sign-up` creates a customer in user-service, which stores only a PBKDF2 hash of the password. The customer confirms their email address with a link, and can then log in. `POST /api/login` is handled by the gateway: it asks user-service to check the password and then opens a session.
 - **Google** (OAuth 2.0 / OpenID Connect). The gateway sends the visitor to Google, and user-service finds or creates their account. It needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`; without them, only email and password work.
 
 Either way the gateway keeps the session (cookie `SESSION`) and tells the services who is calling in the headers `X-User-Email` and `X-User-Role`. It removes those headers from incoming requests. Customers see their own orders; stock, users, messages and adding products are for admins. Every change needs the CSRF token: send the value of the `XSRF-TOKEN` cookie back in the `X-XSRF-TOKEN` header.
 
-Email addresses are not verified at sign-up, because notification-service only logs its e-mails. Two rules limit what someone can do with an address that isn't theirs:
+Two kinds of e-mail contain a link that proves who can read the mail of an address:
 
-- Signing up with the email of an existing account is refused (`409 Conflict`). It never adds a password to that account. This also goes for accounts an admin created, so their owners can only sign in with Google.
-- The first Google sign-in to an account removes its password and ends its password sessions, because Google has confirmed who owns the address. From then on the account signs in with Google only.
+| E-mail | Asked for with | The link opens | It works for |
+|---|---|---|---|
+| Confirm your address | `POST /api/sign-up`, `POST /api/verify-email/resend` | `/verify-email`, which calls `POST /api/verify-email` | 24 hours |
+| Choose a new password | `POST /api/forgot-password` | `/reset-password`, which calls `POST /api/reset-password` | 1 hour |
+
+user-service creates the link's token and publishes **`account.email`**, and notification-service writes and sends the e-mail. The rules:
+
+- A link works once, and a newer one replaces it. The database only has a hash of the token.
+- An account gets at most one e-mail of each kind per minute.
+- Asking for a link is answered the same whether or not the account exists.
+- A new password ends the sessions that were opened with the old one, and confirms the address too.
+- If an admin changes the email address of an account, the new one has to be confirmed before the next login with a password.
+- Signing up with the email of an existing account is refused (`409 Conflict`). It never adds a password to that account. Its owner can choose one with "Forgot your password?", also when an admin created the account.
+- The first Google sign-in to an account removes its password, in case someone else signed up with the address. Its owner can choose a new one in the same way, and use both. Signing in with Google ends the account's password sessions.
+
+Accounts that signed up before addresses were verified have to confirm theirs at the next login.
 
 Nobody can sign up as an admin. An admin gives the role to others on the Users page. The first one has to be set in the database, after signing up:
 
@@ -95,6 +113,33 @@ docker compose exec postgres psql -U postgres -d userdb -c "UPDATE users SET rol
 ```
 
 The role is read at sign-in, so log out and in again afterwards.
+
+### Sending real e-mail
+
+Out of the box every e-mail ends up in **Mailpit**, a test inbox at **http://localhost:8025**, and nothing leaves your computer. To deliver e-mail for real, put the SMTP details of a mail provider in `.env`:
+
+```ini
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=you@gmail.com
+MAIL_PASSWORD="your app password"
+MAIL_FROM="Deskside <you@gmail.com>"
+```
+
+Then write them to Vault and restart notification-service:
+
+```powershell
+docker compose up vault-init
+.\scripts\run-all.ps1          # Option B: docker compose -f docker-compose.yml -f docker-compose.apps.yml restart notification-service
+```
+
+- **Gmail** needs an [app password](https://myaccount.google.com/apppasswords), not your normal one. You can only create one with 2-Step Verification switched on. Gmail is fine for trying this out; for a real shop use a provider for transactional e-mail and your own domain.
+- The connection is always encrypted: TLS on port 465, STARTTLS on every other port.
+- `SHOP_URL` is the address in the links. The defaults only work on this computer: `http://localhost:5173` with `run-all`, `http://localhost:3000` in Docker. With `run-all`, set it as an environment variable, because the services don't read `.env`.
+- The sample users and the smoke test have `@example.com` addresses, which can't receive e-mail. Don't order as them with a real mail server, because bounces harm your reputation as a sender.
+- If the mail server can't be reached, notification-service tries again for a while. After that, account e-mails wait in the queue `account.email.notification-service.dlq` for a day, and order e-mails are dropped.
+
+To go back to Mailpit, empty `MAIL_HOST` and do the same again.
 
 ## Services and ports
 
@@ -107,10 +152,11 @@ The role is read at sign-in, so log out and in again afterwards.
 | product-service | 8081 (+ 8091 for a 2nd instance) | `/products`, `/products/{id}`, `/products/config-info` |
 | order-service | 8082 | `/orders`, `/orders/{id}` |
 | inventory-service | 8083 | `/inventory`, `/inventory/{productId}` (`PUT ?quantity=`) |
-| notification-service | 8084 | `/notifications` |
-| user-service | 8085 | `/sign-up`, `/users`, `/users/{id}`, `/users/{id}/activate`, `/users/{id}/deactivate` |
+| notification-service | 8084 | `/notifications`, sends the e-mails |
+| user-service | 8085 | `/sign-up`, `/verify-email`, `/forgot-password`, `/users`, `/users/{id}`, `/users/{id}/activate`, `/users/{id}/deactivate` |
 | Vault | 8200 | UI at http://localhost:8200, token `root` |
 | RabbitMQ | 5672 / 15672 | UI at http://localhost:15672, `shop` / `rabbit-pw-change-me` |
+| Mailpit | 1025 (SMTP) / 8025 | test inbox at http://localhost:8025, only reachable from this computer |
 | PostgreSQL | 5432 | databases `productdb`, `inventorydb`, `orderdb`, `userdb` |
 
 ## Code layout
@@ -151,7 +197,7 @@ If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .
 **Step by step**, if you prefer separate terminals:
 
 ```powershell
-# 1. Infrastructure: Vault (+ secrets), Postgres, RabbitMQ
+# 1. Infrastructure: Vault (+ secrets), Postgres, RabbitMQ, Mailpit
 docker compose up -d
 
 # 2. Build all services
@@ -196,13 +242,14 @@ Stop with `docker compose -f docker-compose.yml -f docker-compose.apps.yml down`
 | Page | What it does | API |
 |---|---|---|
 | Log in, Sign up | email and password, or Google | `POST /api/login`, `POST /api/sign-up` |
+| Verify email, Forgot password, Reset password | the pages behind the e-mailed links | `POST /api/verify-email`, `/api/forgot-password`, `/api/reset-password` |
 | Shop | catalog with stock levels, add to cart | `GET /api/products`, `GET /api/inventory` |
 | Cart | change quantities, place the order | `POST /api/orders` |
 | Order | follows the order saga live: polls while the order is `PENDING` | `GET /api/orders/{id}` |
 | Orders | your orders, or all of them for an admin, newest first | `GET /api/orders` |
 | Stock | set stock levels, add products | `PUT /api/inventory/{id}`, `POST /api/products` |
 | Users | list and add users, change their details and role, deactivate them | `/api/users` |
-| Messages | the e-mails notification-service "sent" | `GET /api/notifications` |
+| Messages | the last e-mails, without the links that open an account | `GET /api/notifications` |
 
 To see a rejected order, put 5 headsets in the cart: only 2 are in stock. The cart warns about it but still lets you order, because inventory-service makes the decision.
 
@@ -249,6 +296,8 @@ token() { awk '$6 == "XSRF-TOKEN" { print $7 }' cookies.txt; }
 curl -b cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/sign-up \
      -H "Content-Type: application/json" \
      -d '{"email":"cara@example.com","fullName":"Cara Lim","password":"correct horse battery"}'
+
+# Open the link in the e-mail at http://localhost:8025, press Confirm, and then log in
 curl -b cookies.txt -c cookies.txt -H "X-XSRF-TOKEN: $(token)" http://localhost:8080/api/login \
      --data-urlencode "username=cara@example.com" --data-urlencode "password=correct horse battery"
 curl -b cookies.txt http://localhost:8080/api/me
@@ -274,7 +323,7 @@ curl http://localhost:8080/api/inventory
 **See the secrets:** open the Vault UI (token `root`), Secrets, `secret/`. Or ask the Config Server directly:
 `curl -H "X-Config-Token: root" http://localhost:8888/order-service/default`.
 
-**Watch messages:** RabbitMQ UI, Exchanges and Queues (`order.placed.inventory-service`, `stock.result.order-service`, `order.status.notification-service`).
+**Watch messages:** RabbitMQ UI, Exchanges and Queues (`order.placed.inventory-service`, `stock.result.order-service`, `order.status.notification-service`, `account.email.notification-service`).
 
 **Kill an instance:** stop one product-service. Eureka drops it within about 10 seconds and the load balancer stops sending it traffic. The gateway also retries failed GETs.
 
@@ -290,12 +339,12 @@ mvn test -pl order-service      # one service
 | product-service | | full app + real Postgres (Testcontainers): seed data, 404, validation, `X-Served-By`, config/secret wiring |
 | inventory-service | `StockService`: all-or-nothing reservation | `order.placed` in, `stock.result` out, stock decremented in Postgres |
 | order-service | `CustomerOrder` totals and status, `OrderService` saga steps, `ProductClient` HTTP contract | REST in, `order.placed` out, `stock.result` in, `order.status` out, CONFIRMED / REJECTED in Postgres |
-| notification-service | | `order.status` in, mail visible at `/notifications` |
-| user-service | `UserService`: duplicate email, last active admin | full app + real Postgres: create, change, deactivate, validation, conflicts, two admins deactivated at the same time, sign-up, password check, first Google sign-in |
-| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes; who may call what; password login with real sessions |
+| notification-service | | `order.status` and `account.email` in, mail handed to the mail server and visible at `/notifications`, links hidden there |
+| user-service | `UserService`: duplicate email, last active admin, who gets which e-mail | full app + real Postgres: create, change, deactivate, validation, conflicts, two admins deactivated at the same time, sign-up, password check, first Google sign-in; e-mailed links that are used twice, replaced, expired or used at the same time |
+| api-gateway | | real routes from `config-repo/api-gateway.yml` against a fake backend: prefix stripping, correlation id, 404, Swagger UI and docs routes; who may call what; password login with real sessions, ended by a password reset |
 | config-server | | serves the real `config-repo/` files (catches YAML mistakes) |
 | discovery-server | | starts and reports healthy |
-| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock, users, login and sign-up |
+| frontend (`npm test`) | cart logic, API error messages | pages against a fake gateway: catalog, checkout, order status, stock, users, login and sign-up, e-mailed links |
 
 How the tests stay independent of the platform:
 
@@ -306,7 +355,7 @@ How the tests stay independent of the platform:
 
 ### End-to-end smoke test
 
-`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, sign-up and login, load balancing, a confirmed order, and a rejected order. It adds a customer on every run. It needs only bash and curl (Git Bash works on Windows).
+`scripts/smoke-test.sh` drives the running stack through the gateway: API docs, catalog, config and Vault secret, load balancing, sign-up, e-mail verification, login, password reset, a confirmed order, and a rejected order. It reads the links from Mailpit and adds a customer on every run. With a real mail server, run it with `MAILPIT=` (empty): it then stops before sign-up. It needs only bash and curl (Git Bash works on Windows).
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
@@ -323,7 +372,7 @@ The pipeline is a GitHub Actions workflow in **`.github/workflows/ci.yml`**.
 | **frontend** | every push and PR, next to build | Lints, tests and builds the React app. |
 | **smoke-test** | after build and frontend | Starts the whole stack with Docker Compose (two product-service replicas) and runs `scripts/smoke-test.sh`. Dumps all logs on failure. |
 | **publish** | pushes to `main` and `v*` tags | Builds one image per service and one for the frontend, and pushes them to GitHub Container Registry as `ghcr.io/<owner>/shop-<service>`, tagged `sha-<commit>`, plus `latest` on main and `1.2.3` for tag `v1.2.3`. Uses the built-in `GITHUB_TOKEN`, so no setup is needed. |
-| **deploy** | `main`, only when `DEPLOY_HOST` is set | Copies the compose files to a Docker host over SSH, pulls the new images with `docker-compose.deploy.yml`, restarts, then runs the smoke test against that host. |
+| **deploy** | `main`, only when `DEPLOY_HOST` is set | Copies the compose files to a Docker host over SSH, pulls the new images with `docker-compose.deploy.yml`, restarts, then runs the smoke test against that host, up to the part that needs a login. |
 
 To switch on **deploy**, in the GitHub repository go to Settings, then Secrets and variables, then Actions, and add:
 
@@ -349,11 +398,10 @@ The main design decisions, and the alternatives:
 ### Simplifications you'd fix in production
 
 - Swagger UI is open to everyone: switch it off with `springdoc.swagger-ui.enabled: false` and `springdoc.api-docs.enabled: false`, or put it behind a login.
-- Email addresses are not verified and a forgotten password can't be reset: both need real e-mail delivery. Check who someone is before making them an admin.
-- No limit on login attempts: add one per account and per IP address, for example with the gateway's `RequestRateLimiter` (needs Redis).
+- No limit on login attempts, sign-ups or requests for e-mail, apart from one e-mail per account per minute: add one per account and per IP address, for example with the gateway's `RequestRateLimiter` (needs Redis).
 - Sessions live in the gateway's memory, so a restart signs everyone out and there can only be one gateway: add Spring Session with Redis. A deactivated or changed account keeps its old rights until its session ends.
 - The services trust the user headers, so only the gateway may reach them: don't publish their ports.
-- No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost.
+- No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost. An e-mail that is requested before notification-service has ever run is lost too, because its queue doesn't exist yet; ask for another one.
 - No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
 - No distributed tracing: add Micrometer Tracing + Zipkin/Tempo. The gateway already adds an `X-Correlation-Id` header.
 - Single Eureka and single Config Server: run two or more of each.
@@ -364,6 +412,7 @@ The main design decisions, and the alternatives:
 - **Gateway returns 503**: the target service hasn't registered in Eureka yet. Wait ~30 seconds or check http://localhost:8761.
 - **Windows: calls between services time out** although each service works on its own port: with `prefer-ip-address: true` a service may register a virtual adapter IP (Hyper-V, WSL, VPN). Check the IPs in the Eureka dashboard. Fix it by adding, for example,
   `spring.cloud.inetutils.preferred-networks: 192.168` to `config-repo/application.yml`, or by setting `eureka.instance.prefer-ip-address: false`.
+- **No e-mail arrives**: look in Mailpit (http://localhost:8025) if `MAIL_HOST` is empty. Otherwise check the spam folder and `logs/notification-service.log`, which has the mail server's answer.
 - **A service fails with `database "..." does not exist`**: the one-shot `postgres-init` container creates missing databases on every `docker compose up -d`. Run that again and check `docker compose logs postgres-init`.
 
 ## Project layout
@@ -371,7 +420,7 @@ The main design decisions, and the alternatives:
 ```
 .
 ├── pom.xml                    parent POM (Boot + Spring Cloud BOM)
-├── docker-compose.yml         Vault, vault-init, Postgres, postgres-init, RabbitMQ
+├── docker-compose.yml         Vault, vault-init, Postgres, postgres-init, RabbitMQ, Mailpit
 ├── docker-compose.apps.yml    all Spring Boot services and the frontend in Docker
 ├── docker-compose.deploy.yml  servers: use images from the registry instead of building
 ├── .github/workflows/ci.yml   CI/CD pipeline
