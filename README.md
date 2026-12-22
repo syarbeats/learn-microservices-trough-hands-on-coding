@@ -85,6 +85,18 @@ Prerequisites: **JDK 21+**, **Docker Desktop** (also used by the tests), and Mav
 
 ### Option A: infrastructure in Docker, services on your machine (best for development)
 
+**One command:** starts the infrastructure, then each jar in dependency order (Config Server, Eureka, the domain services with two product-service instances, then the gateway), waiting for each to report healthy. It builds the jars first if they are missing. Logs go to `logs\<service>.log`.
+
+```powershell
+.\scripts\run-all.ps1            # Windows (add -Build to rebuild, -NoInfra, -SingleProduct)
+.\scripts\run-all.ps1 -Stop      # stop all services (infrastructure keeps running: docker compose down)
+bash scripts/run-all.sh           # macOS / Linux / Git Bash (--build, --no-infra, --single-product, --stop)
+```
+
+If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\scripts\run-all.ps1`.
+
+**Step by step**, if you prefer separate terminals:
+
 ```powershell
 # 1. Infrastructure: Vault (+ secrets), Postgres, RabbitMQ
 docker compose up -d
@@ -247,6 +259,7 @@ The main design decisions, and the alternatives:
 ├── docker-compose.apps.yml    all Spring Boot services in Docker
 ├── docker-compose.deploy.yml  servers: use images from the registry instead of building
 ├── .github/workflows/ci.yml   CI/CD pipeline
+├── scripts/run-all.ps1|.sh    start/stop all jars in dependency order
 ├── scripts/smoke-test.sh      end-to-end check through the gateway
 ├── Dockerfile                 one image recipe for every module (--build-arg MODULE=...)
 ├── env.example                optional overrides for the demo credentials (copy to .env)
