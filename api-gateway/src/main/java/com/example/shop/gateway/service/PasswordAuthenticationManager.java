@@ -53,6 +53,7 @@ public class PasswordAuthenticationManager implements ReactiveAuthenticationMana
             throw new EmailNotVerifiedException();
         }
         return UsernamePasswordAuthenticationToken.authenticated(new PasswordUser(account), null,
+                // owasp-ignore-next-line A01:2021-004 -- gives the user the role that user-service returned
                 AuthorityUtils.createAuthorityList("ROLE_" + account.role()));
     }
 }

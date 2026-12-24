@@ -27,6 +27,7 @@ public class PasswordSessionService {
     public Mono<Void> endAll(Account account) {
         return sessions.getAllSessions(new PasswordUser(account))
                 // The first step only takes it off the list; the second ends the session itself.
+                // owasp-ignore-next-line A01:2021-004 -- only called after a checked reset link or Google sign-in
                 .flatMap(session -> session.invalidate().then(sessionStore.removeSession(session.getSessionId())))
                 .then();
     }

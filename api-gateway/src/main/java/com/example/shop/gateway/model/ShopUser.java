@@ -10,6 +10,7 @@ public class ShopUser extends DefaultOidcUser implements SignedInUser {
     private final Account account;
 
     public ShopUser(OidcUser google, Account account) {
+        // owasp-ignore-next-line A01:2021-004 -- gives the user the role that user-service returned
         super(AuthorityUtils.createAuthorityList("ROLE_" + account.role()), google.getIdToken(), google.getUserInfo());
         this.account = account;
     }

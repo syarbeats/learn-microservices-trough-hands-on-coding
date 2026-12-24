@@ -33,7 +33,9 @@ public class UserHeadersFilter implements GlobalFilter {
                     exchange.getRequest().getURI().getRawPath(), exchange.getRequest().getRemoteAddress());
         }
         ServerWebExchange clean = exchange.mutate().request(request -> request.headers(headers -> {
+            // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- drops forged headers, logged above
             headers.remove(EMAIL_HEADER);
+            // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- drops forged headers, logged above
             headers.remove(ROLE_HEADER);
         })).build();
 

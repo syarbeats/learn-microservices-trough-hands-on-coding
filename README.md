@@ -412,11 +412,10 @@ The main design decisions, and the alternatives:
 The project is checked with [owasp-top10-scanner-tool](https://github.com/syarbeats/owasp-top10-scanner-tool). From the root of this repository:
 
 ```bash
-node /path/to/owasp-top10-scanner-tool/index.js scan . \
-  --config security/owasp-scanner.json --baseline security/owasp-baseline.json
+node /path/to/owasp-top10-scanner-tool/index.js scan . --config security/owasp-scanner.json
 ```
 
-`security/owasp-scanner.json` leaves out the test files. `security/owasp-baseline.json` holds the findings that were reviewed and accepted: the scanner compares text patterns, so it reports every call named `add`, `update` or `save`, also when access is checked and the change is logged. New findings are still reported. After reviewing them, add `--update-baseline` to accept what is left.
+`security/owasp-scanner.json` leaves out the test files. The scanner compares text patterns, so it reports every call named `add`, `update` or `save`, also when access is checked and the change is logged. Lines that were reviewed and are fine have a comment `owasp-ignore-next-line` with the rule and the reason. When you change such a line, check that the reason still holds.
 
 ## Troubleshooting
 

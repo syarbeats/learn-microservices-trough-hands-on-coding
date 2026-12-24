@@ -38,6 +38,7 @@ public class StockService {
         StockItem item = stock.findById(productId).orElseGet(() -> new StockItem(productId, 0));
         log.info("Stock of product {} set from {} to {}", productId, item.getQuantity(), quantity);
         item.setQuantity(quantity);
+        // owasp-ignore-next-line A09:2021-003 -- logged above
         return stock.save(item);
     }
 

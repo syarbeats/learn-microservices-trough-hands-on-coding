@@ -22,6 +22,7 @@ public class AdminAccessConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // owasp-ignore-next-line A01:2021-004 -- this registers the admin check
         registry.addInterceptor(new AdminOnly()).addPathPatterns("/notifications/**");
     }
 

@@ -60,9 +60,11 @@ public class User {
     }
 
     public User(String email, String fullName, UserRole role) {
+        // owasp-ignore-next-line A09:2021-003 -- only sets fields, UserService logs the change
         update(email, fullName, role);
     }
 
+    // owasp-ignore-next-line A09:2021-003 -- only sets fields, UserService logs the change
     public final void update(String email, String fullName, UserRole role) {
         if (!email.equals(this.email)) {
             this.emailVerified = false;

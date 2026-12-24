@@ -30,7 +30,9 @@ public class ProductService {
         return products.findById(id);
     }
 
+    // owasp-ignore-next-line A09:2021-003 -- logs the new product
     public Product create(NewProduct request) {
+        // owasp-ignore-next-line A09:2021-003 -- logs the new product
         Product product = products.save(
                 new Product(request.sku(), request.name(), request.description(), request.price()));
         log.info("Product {} created, price {}", product.getId(), product.getPrice());
