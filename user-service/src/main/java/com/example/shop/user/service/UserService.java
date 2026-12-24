@@ -130,11 +130,16 @@ public class UserService {
             requireAnotherAdmin(user);
         }
         String email = normalize(request.email());
-        if (!email.equals(user.getEmail())) {
+        boolean emailChanged = !email.equals(user.getEmail());
+        if (emailChanged) {
             emailTokens.revokeAll(user);   // they were sent to the old address
         }
+        UserRole oldRole = user.getRole();
         user.update(email, request.fullName().strip(), request.role());
-        return save(user);
+        save(user);
+        log.info("User {} updated: role {} -> {}, email {}", id, oldRole, user.getRole(),
+                emailChanged ? "changed" : "unchanged");
+        return user;
     }
 
     @Transactional
@@ -187,6 +192,7 @@ public class UserService {
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
+            log.warn("Refused to save user {}: the email address is taken", user.getId() == null ? "(new)" : user.getId());
             throw new UserConflictException(duplicateMessage);
         }
     }

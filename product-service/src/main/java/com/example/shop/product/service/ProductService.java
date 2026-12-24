@@ -3,6 +3,8 @@ package com.example.shop.product.service;
 import java.util.List;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.example.shop.product.dto.NewProduct;
@@ -11,6 +13,8 @@ import com.example.shop.product.repository.ProductRepository;
 
 @Service
 public class ProductService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
 
     private final ProductRepository products;
 
@@ -27,6 +31,9 @@ public class ProductService {
     }
 
     public Product create(NewProduct request) {
-        return products.save(new Product(request.sku(), request.name(), request.description(), request.price()));
+        Product product = products.save(
+                new Product(request.sku(), request.name(), request.description(), request.price()));
+        log.info("Product {} created, price {}", product.getId(), product.getPrice());
+        return product;
     }
 }
