@@ -52,7 +52,7 @@ class ProductServiceIntegrationTest {
 
     @Test
     void createsAProductAfterTheSeededIds() throws Exception {
-        mvc.perform(post("/products").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/products").header("X-User-Role", "ADMIN").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"sku":"TST-1","name":"Test item","price":9.99}"""))
                 .andExpect(status().isCreated())
@@ -60,8 +60,19 @@ class ProductServiceIntegrationTest {
     }
 
     @Test
+    void onlyAdminsAddProducts() throws Exception {
+        String product = """
+                {"sku":"TST-2","name":"Test item","price":9.99}""";
+        mvc.perform(post("/products").contentType(MediaType.APPLICATION_JSON).content(product))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/products").header("X-User-Role", "CUSTOMER")
+                        .contentType(MediaType.APPLICATION_JSON).content(product))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void rejectsInvalidProducts() throws Exception {
-        mvc.perform(post("/products").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/products").header("X-User-Role", "ADMIN").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"sku":"","name":"No sku","price":0}"""))
                 .andExpect(status().isBadRequest());

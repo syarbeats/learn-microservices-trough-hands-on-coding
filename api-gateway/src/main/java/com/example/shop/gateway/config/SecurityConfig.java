@@ -35,7 +35,7 @@ import reactor.core.publisher.Mono;
 import com.example.shop.gateway.service.EmailNotVerifiedException;
 import com.example.shop.gateway.service.PasswordAuthenticationManager;
 
-/** Who may call what. The services behind the gateway trust it to have checked this. */
+/** Who may call what. The services check the admin role again, but trust the gateway for who is calling. */
 @Configuration
 public class SecurityConfig {
 
