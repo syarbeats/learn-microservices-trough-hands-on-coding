@@ -28,3 +28,12 @@ test('ignores damaged saved data', () => {
   localStorage.setItem('shop.cart', '[null, {"productId":1}, {"productId":2,"quantity":1}]')
   expect(loadCart()).toEqual([{ productId: 2, quantity: 1 }])
 })
+
+test('takes over only what a cart line needs from saved data', () => {
+  localStorage.setItem(
+    'shop.cart',
+    `[{"productId":1,"quantity":2,"price":0,"__proto__":{"admin":true}}, {"productId":1,"quantity":9},
+      {"productId":-1,"quantity":1}, {"productId":3,"quantity":1e300}, {"productId":"4","quantity":1}]`,
+  )
+  expect(loadCart()).toStrictEqual([{ productId: 1, quantity: 2 }])
+})
