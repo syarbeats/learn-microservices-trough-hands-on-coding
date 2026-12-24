@@ -52,7 +52,9 @@ public class ProductController {
     @ApiResponse(responseCode = "400", description = "Missing SKU or name, or a price below 0.01", content = @Content)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    // owasp-ignore-next-line A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
     public Product create(@Valid @RequestBody NewProduct request) {
+        // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
         return productService.create(request);
     }
 }

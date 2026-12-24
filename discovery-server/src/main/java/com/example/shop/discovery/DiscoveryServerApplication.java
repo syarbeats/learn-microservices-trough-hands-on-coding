@@ -7,7 +7,7 @@ import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer;
 /**
  * Service registry. Every service registers itself here under its {@code spring.application.name};
  * the gateway and order-service look instances up by that name and load-balance across them.
- * Dashboard: http://localhost:8761
+ * The dashboard is on port 8761.
  */
 @SpringBootApplication
 @EnableEurekaServer

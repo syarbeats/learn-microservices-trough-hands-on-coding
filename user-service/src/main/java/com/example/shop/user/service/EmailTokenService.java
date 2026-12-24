@@ -66,12 +66,16 @@ public class EmailTokenService {
     public Long findUserId(String token, EmailPurpose purpose) {
         return tokens.findByTokenHash(hash(token))
                 .filter(stored -> stored.getPurpose() == purpose && !stored.isExpired())
-                .orElseThrow(InvalidTokenException::new)
+                .orElseThrow(() -> {
+                    log.warn("Refused a {} link: unknown, expired or already used", purpose);
+                    return new InvalidTokenException();
+                })
                 .getUserId();
     }
 
     /** Uses the link up. Lock the user first, so that this can't cross with {@link #send}. */
     public void redeem(String token) {
+        // owasp-ignore-next-line A01:2021-004 -- the secret link is the permission
         if (tokens.deleteByTokenHash(hash(token)) == 0) {
             throw new InvalidTokenException();
         }
@@ -79,6 +83,7 @@ public class EmailTokenService {
 
     /** Makes every link sent to this user useless. */
     public void revokeAll(User user) {
+        // owasp-ignore-next-line A01:2021-004 -- callers have checked the link or the admin role
         tokens.deleteByUserId(user.getId());
     }
 
@@ -87,6 +92,7 @@ public class EmailTokenService {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
+        // owasp-ignore-next-line A09:2021-001 -- every Java has SHA-256, and the exception is passed on
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

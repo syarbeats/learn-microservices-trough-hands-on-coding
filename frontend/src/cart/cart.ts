@@ -33,8 +33,9 @@ const STORAGE_KEY = 'shop.cart'
 /** Prices are not stored: they always come from the catalog, and order-service has the final say. */
 export function loadCart(): CartLine[] {
   try {
+    // owasp-ignore-next-line A08:2021-001 -- plain data, and readLines checks every value
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter(isCartLine) : []
+    return Array.isArray(saved) ? readLines(saved) : []
   } catch {
     return []
   }
@@ -48,7 +49,20 @@ export function saveCart(lines: CartLine[]) {
   }
 }
 
+/** Anything on this origin can write to the storage, so take over only the two numbers we expect, once per product. */
+function readLines(saved: unknown[]): CartLine[] {
+  const lines = new Map<number, CartLine>()
+  for (const value of saved) {
+    if (isCartLine(value) && !lines.has(value.productId)) {
+      lines.set(value.productId, { productId: value.productId, quantity: value.quantity })
+    }
+  }
+  return [...lines.values()]
+}
+
 function isCartLine(value: unknown): value is CartLine {
   const line = value as CartLine | null
-  return Number.isInteger(line?.productId) && Number.isInteger(line?.quantity) && line!.quantity > 0
+  return isPositiveInteger(line?.productId) && isPositiveInteger(line?.quantity)
 }
+
+const isPositiveInteger = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0

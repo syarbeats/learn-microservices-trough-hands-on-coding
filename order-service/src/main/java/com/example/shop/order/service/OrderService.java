@@ -65,6 +65,7 @@ public class OrderService {
                 })
                 .toList();
 
+        // owasp-ignore-next-line A09:2021-003 -- logged below
         CustomerOrder order = orders.save(new CustomerOrder(customerEmail, lines));
 
         // Simplification: in production use a transactional outbox so the DB write and the

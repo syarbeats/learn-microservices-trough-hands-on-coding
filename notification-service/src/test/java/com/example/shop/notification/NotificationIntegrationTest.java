@@ -50,7 +50,7 @@ class NotificationIntegrationTest {
                 new OrderStatusEvent(7L, "ana@example.com", "CONFIRMED", null, new BigDecimal("209.30"))).build(),
                 "order.status");
 
-        mvc.perform(get("/notifications"))
+        mvc.perform(get("/notifications").header("X-User-Role", "ADMIN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].to").value("ana@example.com"))
                 .andExpect(jsonPath("$[0].subject").value("Order #7 confirmed"))
@@ -70,7 +70,7 @@ class NotificationIntegrationTest {
                         new BigDecimal("595.00"))).build(),
                 "order.status");
 
-        mvc.perform(get("/notifications"))
+        mvc.perform(get("/notifications").header("X-User-Role", "ADMIN"))
                 .andExpect(jsonPath("$[0].subject").value("Order #8 rejected"))
                 .andExpect(jsonPath("$[0].body").value(containsString("Insufficient stock")));
     }
@@ -83,7 +83,7 @@ class NotificationIntegrationTest {
         assertThat(lastMail().getTo()).containsExactly("cara@example.com");
         assertThat(lastMail().getText())
                 .contains("http://localhost:5173/verify-email#s3cret-token\n").contains("24 hours");
-        mvc.perform(get("/notifications"))
+        mvc.perform(get("/notifications").header("X-User-Role", "ADMIN"))
                 .andExpect(jsonPath("$[0].subject").value("Confirm your email address"))
                 .andExpect(content().string(not(containsString("s3cret-token"))));
     }
@@ -95,7 +95,7 @@ class NotificationIntegrationTest {
 
         assertThat(lastMail().getText())
                 .contains("http://localhost:5173/reset-password#s3cret-token\n").contains("1 hour.");
-        mvc.perform(get("/notifications"))
+        mvc.perform(get("/notifications").header("X-User-Role", "ADMIN"))
                 .andExpect(jsonPath("$[0].subject").value("Choose a new password"))
                 .andExpect(content().string(not(containsString("s3cret-token"))));
     }
@@ -104,6 +104,12 @@ class NotificationIntegrationTest {
         ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailServer).send(mail.capture());
         return mail.getValue();
+    }
+
+    @Test
+    void onlyAdminsReadTheMessages() throws Exception {
+        mvc.perform(get("/notifications")).andExpect(status().isForbidden());
+        mvc.perform(get("/notifications").header("X-User-Role", "CUSTOMER")).andExpect(status().isForbidden());
     }
 
     @Test

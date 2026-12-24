@@ -3,6 +3,8 @@ package com.example.shop.inventory.service;
 import java.util.List;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +15,8 @@ import com.example.shop.inventory.repository.StockItemRepository;
 
 @Service
 public class StockService {
+
+    private static final Logger log = LoggerFactory.getLogger(StockService.class);
 
     private final StockItemRepository stock;
 
@@ -32,7 +36,9 @@ public class StockService {
     @Transactional
     public StockItem setQuantity(Long productId, int quantity) {
         StockItem item = stock.findById(productId).orElseGet(() -> new StockItem(productId, 0));
+        log.info("Stock of product {} set from {} to {}", productId, item.getQuantity(), quantity);
         item.setQuantity(quantity);
+        // owasp-ignore-next-line A09:2021-003 -- logged above
         return stock.save(item);
     }
 

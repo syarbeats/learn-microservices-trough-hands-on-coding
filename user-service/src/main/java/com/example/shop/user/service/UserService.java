@@ -50,7 +50,9 @@ public class UserService {
     }
 
     @Transactional
+    // owasp-ignore-next-line A09:2021-003 -- logs the change
     public User create(UserRequest request) {
+        // owasp-ignore-next-line A09:2021-003 -- logged below
         User user = save(new User(normalize(request.email()), request.fullName().strip(), request.role()));
         log.info("User {} created as {}", user.getId(), user.getRole());
         return user;
@@ -64,6 +66,7 @@ public class UserService {
     public User signUp(SignUpRequest request) {
         User user = new User(normalize(request.email()), request.fullName().strip(), UserRole.CUSTOMER);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
+        // owasp-ignore-next-line A09:2021-003 -- logged below
         save(user, "There is already an account with this email. Log in instead.");
         emailTokens.send(user, EmailPurpose.VERIFY_EMAIL);
         log.info("User {} signed up", user.getId());
@@ -124,17 +127,25 @@ public class UserService {
     }
 
     @Transactional
+    // owasp-ignore-next-line A09:2021-003 -- logs the change
     public User update(Long id, UserRequest request) {
         User user = find(id);
         if (request.role() != UserRole.ADMIN) {
             requireAnotherAdmin(user);
         }
         String email = normalize(request.email());
-        if (!email.equals(user.getEmail())) {
+        boolean emailChanged = !email.equals(user.getEmail());
+        if (emailChanged) {
             emailTokens.revokeAll(user);   // they were sent to the old address
         }
+        UserRole oldRole = user.getRole();
+        // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- admins only, see AdminAccessConfig; logged below
         user.update(email, request.fullName().strip(), request.role());
-        return save(user);
+        // owasp-ignore-next-line A09:2021-003 -- logged below
+        save(user);
+        log.info("User {} updated: role {} -> {}, email {}", id, oldRole, user.getRole(),
+                emailChanged ? "changed" : "unchanged");
+        return user;
     }
 
     @Transactional
@@ -170,6 +181,7 @@ public class UserService {
             }
             user.linkGoogle(google.subject());
             log.info("Google account linked to {}", email);
+            // owasp-ignore-next-line A09:2021-003 -- logged above
             return save(user);
         });
     }
@@ -179,14 +191,18 @@ public class UserService {
     }
 
     /** Leaves duplicates to the unique constraint: checking first would miss a simultaneous request. */
+    // owasp-ignore-next-line A09:2021-003 -- the callers log the change
     private User save(User user) {
+        // owasp-ignore-next-line A09:2021-003 -- the callers log the change
         return save(user, "Another user already has the email " + user.getEmail());
     }
 
+    // owasp-ignore-next-line A09:2021-003 -- the callers log the change
     private User save(User user, String duplicateMessage) {
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
+            log.warn("Refused to save user {}: the email address is taken", user.getId() == null ? "(new)" : user.getId());
             throw new UserConflictException(duplicateMessage);
         }
     }

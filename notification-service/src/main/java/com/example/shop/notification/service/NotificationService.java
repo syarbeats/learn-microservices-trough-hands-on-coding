@@ -98,8 +98,10 @@ public class NotificationService {
     }
 
     private void remember(String to, String subject, String body) {
+        // owasp-ignore-next-line A01:2021-004 -- an in-memory list, only admins can read it
         sent.addFirst(new Notification(to, subject, body, Instant.now()));
         while (sent.size() > 50) {
+            // owasp-ignore-next-line A01:2021-004 -- an in-memory list, only admins can read it
             sent.removeLast();
         }
     }

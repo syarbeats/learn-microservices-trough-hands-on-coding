@@ -2,6 +2,7 @@ package com.example.shop.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,6 +72,16 @@ class InventoryMessagingIntegrationTest {
         send(new OrderPlacedEvent(101L, "bo@example.com", List.of(new OrderPlacedEvent.Line(4L, 500))));
 
         assertThat(receive()).contains("\"orderId\":101").contains("\"reserved\":false");
+    }
+
+    @Test
+    void onlyAdminsSetStock() throws Exception {
+        mvc.perform(put("/inventory/3?quantity=7")).andExpect(status().isForbidden());
+        mvc.perform(put("/inventory/3?quantity=7").header("X-User-Role", "CUSTOMER")).andExpect(status().isForbidden());
+        mvc.perform(put("/inventory/3?quantity=7").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quantity").value(7));
+        mvc.perform(get("/inventory/3")).andExpect(jsonPath("$.quantity").value(7));
     }
 
     @Test

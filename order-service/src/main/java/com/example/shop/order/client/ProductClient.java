@@ -33,6 +33,7 @@ public class ProductClient {
             log.info("Product {} served by {}", id, response.getHeaders().getFirst("X-Served-By"));
             return response.getBody();
         } catch (HttpClientErrorException.NotFound e) {
+            log.warn("Product {} does not exist", id);
             throw new UnknownProductException(id);
         }
     }

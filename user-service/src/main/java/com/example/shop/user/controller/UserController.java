@@ -58,7 +58,9 @@ public class UserController {
     @ApiResponse(responseCode = "409", description = "The email belongs to another user", content = @Content)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    // owasp-ignore-next-line A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
     public User create(@Valid @RequestBody UserRequest request) {
+        // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
         return userService.create(request);
     }
 
@@ -69,7 +71,9 @@ public class UserController {
     @ApiResponse(responseCode = "409", description = "The email belongs to another user, or this is the only active admin",
             content = @Content)
     @PutMapping("/{id}")
+    // owasp-ignore-next-line A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
     public User update(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
+        // owasp-ignore-next-line A01:2021-004, A09:2021-003 -- AdminAccessConfig lets only admins in and logs the change
         return userService.update(id, request);
     }
 

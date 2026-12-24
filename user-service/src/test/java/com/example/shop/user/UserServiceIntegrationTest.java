@@ -22,8 +22,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.cloud.stream.binder.test.EnableTestBinder;
 import org.springframework.cloud.stream.binder.test.OutputDestination;
 import org.springframework.http.MediaType;
@@ -48,6 +51,16 @@ import com.example.shop.user.repository.UserRepository;
 @ActiveProfiles("test")
 @Testcontainers
 class UserServiceIntegrationTest {
+
+    /** Calls come from an admin, as the gateway would send them, unless a test says otherwise. */
+    @TestConfiguration
+    static class CalledByAnAdmin {
+        @Bean
+        MockMvcBuilderCustomizer adminHeaders() {
+            return builder -> builder.defaultRequest(get("/")
+                    .header("X-User-Email", "admin@example.com").header("X-User-Role", "ADMIN"));
+        }
+    }
 
     @Container
     @ServiceConnection
@@ -80,6 +93,17 @@ class UserServiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$.length()").value(greaterThan(2)));
+    }
+
+    @Test
+    void onlyAdminsSeeAndChangeUsers() throws Exception {
+        for (MockHttpServletRequestBuilder request : List.of(get("/users"), get("/users/1"), post("/users/2/deactivate"),
+                put("/users/2").contentType(MediaType.APPLICATION_JSON).content(body("ana@example.com", "Ana", "ADMIN")))) {
+            mvc.perform(request.header("X-User-Role", "CUSTOMER")).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/users/2"))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     @Test

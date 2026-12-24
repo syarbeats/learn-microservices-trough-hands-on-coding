@@ -1,0 +1,14 @@
+{
+  "exclude": [
+    "node_modules/**",
+    "dist/**",
+    "build/**",
+    "target/**",
+    ".git/**",
+    "**/*.min.js",
+    "**/src/test/**",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ],
+  "rules": {}
+}

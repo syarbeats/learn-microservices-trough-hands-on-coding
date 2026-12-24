@@ -35,7 +35,7 @@ import reactor.core.publisher.Mono;
 import com.example.shop.gateway.service.EmailNotVerifiedException;
 import com.example.shop.gateway.service.PasswordAuthenticationManager;
 
-/** Who may call what. The services behind the gateway trust it to have checked this. */
+/** Who may call what. The services check the admin role again, but trust the gateway for who is calling. */
 @Configuration
 public class SecurityConfig {
 
@@ -60,7 +60,9 @@ public class SecurityConfig {
                         .loginPage("/api/login")
                         .authenticationManager(passwords)
                         .authenticationSuccessHandler(handlers -> {
+                            // owasp-ignore-next-line A01:2021-004 -- a list of login handlers, not an operation
                             handlers.add(new RegisterSessionServerAuthenticationSuccessHandler(sessions));
+                            // owasp-ignore-next-line A01:2021-004 -- a list of login handlers, not an operation
                             handlers.add((exchange, user) -> {
                                 exchange.getExchange().getResponse().setStatusCode(HttpStatus.NO_CONTENT);
                                 return Mono.empty();
@@ -87,6 +89,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieServerCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler()))
+                // owasp-ignore-next-line A01:2021-004 -- builds the filter chain that checks access
                 .addFilterAfter(csrfCookieFilter(), SecurityWebFiltersOrder.CSRF)
                 .build();
     }
@@ -108,6 +111,8 @@ public class SecurityConfig {
             response.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
             return response.setComplete();
         }
+        log.warn("Password sign-in refused for {}: {}", exchange.getExchange().getRequest().getRemoteAddress(),
+                e.getMessage());
         String body = "{\"error\":\"Wrong email or password.\"}";
         if (e instanceof DisabledException) {
             body = "{\"error\":\"This account is deactivated.\"}";
