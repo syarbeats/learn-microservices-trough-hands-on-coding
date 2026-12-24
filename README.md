@@ -85,7 +85,7 @@ Visitors can browse the catalog. To order they need an account, and there are tw
 - **Email and password.** `POST /api/sign-up` creates a customer in user-service, which stores only a PBKDF2 hash of the password. The customer confirms their email address with a link, and can then log in. `POST /api/login` is handled by the gateway: it asks user-service to check the password and then opens a session.
 - **Google** (OAuth 2.0 / OpenID Connect). The gateway sends the visitor to Google, and user-service finds or creates their account. It needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`; without them, only email and password work.
 
-Either way the gateway keeps the session (cookie `SESSION`) and tells the services who is calling in the headers `X-User-Email` and `X-User-Role`. It removes those headers from incoming requests. Customers see their own orders; stock, users, messages and adding products are for admins. Every change needs the CSRF token: send the value of the `XSRF-TOKEN` cookie back in the `X-XSRF-TOKEN` header.
+Either way the gateway keeps the session (cookie `SESSION`) and tells the services who is calling in the headers `X-User-Email` and `X-User-Role`. It removes those headers from incoming requests. The services check the admin role again and log who changed what (search the logs for `Audit:`). Customers see their own orders; stock, users, messages and adding products are for admins. Every change needs the CSRF token: send the value of the `XSRF-TOKEN` cookie back in the `X-XSRF-TOKEN` header.
 
 Two kinds of e-mail contain a link that proves who can read the mail of an address:
 
@@ -400,11 +400,23 @@ The main design decisions, and the alternatives:
 - Swagger UI is open to everyone: switch it off with `springdoc.swagger-ui.enabled: false` and `springdoc.api-docs.enabled: false`, or put it behind a login.
 - No limit on login attempts, sign-ups or requests for e-mail, apart from one e-mail per account per minute: add one per account and per IP address, for example with the gateway's `RequestRateLimiter` (needs Redis).
 - Sessions live in the gateway's memory, so a restart signs everyone out and there can only be one gateway: add Spring Session with Redis. A deactivated or changed account keeps its old rights until its session ends.
-- The services trust the user headers, so only the gateway may reach them: don't publish their ports.
+- The services check the role in the user headers, but trust the headers themselves, so only the gateway may reach them: don't publish their ports.
+- Everything runs over plain HTTP: put TLS in front of the frontend and the gateway, and mark the session cookie `Secure`.
 - No transactional outbox: if RabbitMQ is down when an order is saved, the `order.placed` event is lost. An e-mail that is requested before notification-service has ever run is lost too, because its queue doesn't exist yet; ask for another one.
 - No circuit breaker on order to product calls: add Spring Cloud CircuitBreaker (Resilience4j).
 - No distributed tracing: add Micrometer Tracing + Zipkin/Tempo. The gateway already adds an `X-Correlation-Id` header.
 - Single Eureka and single Config Server: run two or more of each.
+
+## Security scan
+
+The project is checked with [owasp-top10-scanner-tool](https://github.com/syarbeats/owasp-top10-scanner-tool). From the root of this repository:
+
+```bash
+node /path/to/owasp-top10-scanner-tool/index.js scan . \
+  --config security/owasp-scanner.json --baseline security/owasp-baseline.json
+```
+
+`security/owasp-scanner.json` leaves out the test files. `security/owasp-baseline.json` holds the findings that were reviewed and accepted: the scanner compares text patterns, so it reports every call named `add`, `update` or `save`, also when access is checked and the change is logged. New findings are still reported. After reviewing them, add `--update-baseline` to accept what is left.
 
 ## Troubleshooting
 

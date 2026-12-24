@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/config/SecurityConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "2cb49ffb059a9979130e96dc529426cfbc9e9adba2f1a59a99b9685acffe5e35",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/config/SecurityConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "5d8432736e912c33b0bfdaeac2cb3ef538ca4a64ef509d28dc2c2d5e8d5c809b",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/config/SecurityConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "a291d78e6bf263236f091f396c0721785696ef9b2005c869890307f6962fb72e",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/filter/UserHeadersFilter.java",
+      "ruleId": "A01:2021-004",
+      "hash": "38e92abc03b8c4a0a6139cca658e93ddc65b276dac0a150a1ad76c0dbd07f935",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/filter/UserHeadersFilter.java",
+      "ruleId": "A01:2021-004",
+      "hash": "ebb372289e78d8c73b1d44dd906addf377f48d640d73a7703c29fdcc9490143f",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/filter/UserHeadersFilter.java",
+      "ruleId": "A09:2021-003",
+      "hash": "38e92abc03b8c4a0a6139cca658e93ddc65b276dac0a150a1ad76c0dbd07f935",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/filter/UserHeadersFilter.java",
+      "ruleId": "A09:2021-003",
+      "hash": "ebb372289e78d8c73b1d44dd906addf377f48d640d73a7703c29fdcc9490143f",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/model/ShopUser.java",
+      "ruleId": "A01:2021-004",
+      "hash": "d79552bf7f3ca3044f5911e4b819b9d5a415c17481d1b192316f4de365728355",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/service/PasswordAuthenticationManager.java",
+      "ruleId": "A01:2021-004",
+      "hash": "835699a6a18fee371de4dc014b74095564a0662ec308f6e19c271934136987ef",
+      "count": 1
+    },
+    {
+      "file": "api-gateway/src/main/java/com/example/shop/gateway/service/PasswordSessionService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "090018104f42b2211b32f3f694a534257205a304b153ffd6a52e872ef23fc2b8",
+      "count": 1
+    },
+    {
+      "file": "discovery-server/src/main/java/com/example/shop/discovery/DiscoveryServerApplication.java",
+      "ruleId": "A02:2021-005",
+      "hash": "acd9f070166e27cbd19e2ba6d094c9fac7ab4aee94e355a51229c87c423651fa",
+      "count": 1
+    },
+    {
+      "file": "frontend/src/cart/cart.ts",
+      "ruleId": "A08:2021-001",
+      "hash": "f680264fe68b5fc47984e5abc45850932ecc1c91b4a056dd003270bb7583d26b",
+      "count": 1
+    },
+    {
+      "file": "frontend/vite.config.ts",
+      "ruleId": "A02:2021-005",
+      "hash": "6fcd0789e2a89ac1f4f8b0dfd9c61b2ec0926c17b70cfe81538f09c678da3797",
+      "count": 1
+    },
+    {
+      "file": "inventory-service/src/main/java/com/example/shop/inventory/config/AdminAccessConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "13ff27b88ecfd9f45d9b96f601d2a37a22665e1ad342bce614a1b69f65152abe",
+      "count": 2
+    },
+    {
+      "file": "inventory-service/src/main/java/com/example/shop/inventory/service/StockService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "77690bc64ec0d8e47336b19b4a966eaef4232c955ae413cb6467407d0fbb91b9",
+      "count": 1
+    },
+    {
+      "file": "notification-service/src/main/java/com/example/shop/notification/config/AdminAccessConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "8b9c793fe37ffc09d44e1c87b17429a4866841cc1f07efca92a05258d4545438",
+      "count": 2
+    },
+    {
+      "file": "notification-service/src/main/java/com/example/shop/notification/service/NotificationService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "11557a867d489f324fbc4093429960a1cdb1df8e891f1057a6b4151685b7e83f",
+      "count": 1
+    },
+    {
+      "file": "notification-service/src/main/java/com/example/shop/notification/service/NotificationService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "a801fb3d60f326a76b909b4c528e378aad9aec865e1a562a6b791dac2cf571ac",
+      "count": 1
+    },
+    {
+      "file": "order-service/src/main/java/com/example/shop/order/service/OrderService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "cca3b91be2e1f4766e50172443c8d89d28c250aadfe764c885d92113e0bd0b83",
+      "count": 1
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/config/AdminAccessConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "536b0950f73e042e265afddec05ad7cf6c2bd5b63c70aa984b1ab9c977f097b9",
+      "count": 2
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/controller/ProductController.java",
+      "ruleId": "A01:2021-004",
+      "hash": "c4d99f5491313dd9a34cfb8e7ca33e33f74245529e11cdd7549dbd482e831546",
+      "count": 1
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/controller/ProductController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "2ccfa587ef8061b511f8a90c48474c6a7fda9ce963a84d2504225ed949eb3903",
+      "count": 1
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/controller/ProductController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "c4d99f5491313dd9a34cfb8e7ca33e33f74245529e11cdd7549dbd482e831546",
+      "count": 1
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/service/ProductService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "105a8a5e7d9172e86fa978a46a966a4204f5310e113c07992b9cabeb573c23d5",
+      "count": 1
+    },
+    {
+      "file": "product-service/src/main/java/com/example/shop/product/service/ProductService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "893a79fe5541413cfc139510485de0ddab7ad6768dafbea701fd1fec248d2817",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/config/AdminAccessConfig.java",
+      "ruleId": "A01:2021-004",
+      "hash": "36fff7ad2a0f013aad0ea62f4ab876ba15c65b8efd92033b28bc6e9875f57883",
+      "count": 2
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A01:2021-004",
+      "hash": "1ad6748462b91a0b8df5e1a18968ae96f3d805018a082304b9399b84b2e84213",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A01:2021-004",
+      "hash": "79ba8fea9cb830d38443caf60d9b57831636128eb591b333ca151d7cb2cd214b",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "1ad6748462b91a0b8df5e1a18968ae96f3d805018a082304b9399b84b2e84213",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "420779c3b4a15ee3b165bad260428f8ea1e7d34840e8e627e0725370781995cf",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "79ba8fea9cb830d38443caf60d9b57831636128eb591b333ca151d7cb2cd214b",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/controller/UserController.java",
+      "ruleId": "A09:2021-003",
+      "hash": "b870e8382e7b438f784654946cfb2f42873c1728510865b0224f503a6a6f366f",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/model/User.java",
+      "ruleId": "A09:2021-003",
+      "hash": "0cedc2f2fc8a82bd765b0c51c916a4f85707408dd2be8d59330ba43a40a9a904",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/model/User.java",
+      "ruleId": "A09:2021-003",
+      "hash": "3034471e60c861bd6214f17a04db32dca8619691b9caa7e99a9756b798f78a1f",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/EmailTokenService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "a271d6c493f6d42be49451f1418708f32e2bc550c646483eeed87221703034ac",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/EmailTokenService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "a7b91d5317a90ff9db507947ac4233dc2851ec94627741c7d4374f8eaf6ec434",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/EmailTokenService.java",
+      "ruleId": "A09:2021-001",
+      "hash": "75a0c4e246dc573cb525ad7b9232caa53f4cb6dd400582903ecf7438523623ae",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A01:2021-004",
+      "hash": "6920c1f89bb37ff77f86ae01d24de2c18ffe9489aa63cc2191206ff8a810e8e1",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "037341c8c0fe5ad5ba83d69d239dc862dd8ccb5c6a14550050f3c8accb7e5e4c",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "18d102880f197d1b3c564205b040ad0e21039712c66915f6d4195711897949eb",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "51564846f0a143058974a7fa310901fd9a29d98f44cd5fe2e20b1cbfda364748",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "5b42badbd1e0b30f0dc48919b62f89a23204949735b382a0d8d15874ffb8a743",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "6920c1f89bb37ff77f86ae01d24de2c18ffe9489aa63cc2191206ff8a810e8e1",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "7ec79ecca683e3e2e49913ef10968c91d5c5f5b90faf98717bfcce07c28a838c",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "a312cb4dbe172a054ea36d9ceef47ea827f3b6d96833f097e8c9d081c7ac97d0",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "ae76ed1c67119cdfcfcc736cb885807896fc67143ae92e72b6176fc5b9fb61c8",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "b87d7ee5df800163c7a606efa3c6dd3f760ffb3677ccfa3450abb32fbc99f16a",
+      "count": 1
+    },
+    {
+      "file": "user-service/src/main/java/com/example/shop/user/service/UserService.java",
+      "ruleId": "A09:2021-003",
+      "hash": "e05ac14bfc8bf62b528da4697133b5684ecc9432e3825c985d15d93e0cdd8993",
+      "count": 1
+    }
+  ]
+}
